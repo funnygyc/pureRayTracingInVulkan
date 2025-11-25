@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Utilities/Glm.hpp"
+#include <glm/glm.hpp>
 
 namespace Assets
 {
@@ -55,6 +55,92 @@ namespace Assets
 
 		// Which material are we dealing with
 		Enum MaterialModel;
+	};
+
+	struct GltfShadeMaterial
+	{
+	// 0
+	glm::vec4 pbrBaseColorFactor;
+	// 4
+	int   pbrBaseColorTexture;
+	float pbrMetallicFactor;
+	float pbrRoughnessFactor;
+	int   pbrMetallicRoughnessTexture;
+	// 8
+	int emissiveTexture;
+	int _pad0;
+	// 10
+	glm::vec3 emissiveFactor;
+	// int  alphaMode;
+	// 14
+	// float alphaCutoff;
+	int   doubleSided;
+	int   normalTexture;
+	float normalTextureScale;
+	// // 18
+	// mat4 uvTransform;
+	// // 22
+	// int unlit;
+
+	// float transmissionFactor;
+	// int   transmissionTexture;
+
+	// float ior;
+	// // 26
+	// vec3  anisotropyDirection;
+	// float anisotropy;
+	// // 30
+	// vec3  attenuationColor;
+	// float thicknessFactor;  // 34
+	// int   thicknessTexture;
+	// float attenuationDistance;
+	// // --
+	// float clearcoatFactor;
+	// float clearcoatRoughness;
+	// // 38
+	// int  clearcoatTexture;
+	// int  clearcoatRoughnessTexture;
+	// uint sheen;
+	// int  _pad1;
+	// // 42
+	};
+
+	// https://github.com/KhronosGroup/glTF/blob/master/specification/2.0/README.md#reference-material
+	struct GltfMaterial
+	{
+	// pbrMetallicRoughness
+	glm::vec4 baseColorFactor{1.f, 1.f, 1.f, 1.f};
+	int       baseColorTexture{-1};
+	float     metallicFactor{1.f};
+	float     roughnessFactor{1.f};
+	int       metallicRoughnessTexture{-1};
+
+	int       emissiveTexture{-1};
+	glm::vec3 emissiveFactor{0, 0, 0};
+	// int       alphaMode{0};
+	// float     alphaCutoff{0.5f};
+	int       doubleSided{0};
+
+	int   normalTexture{-1};
+	float normalTextureScale{1.f};
+	// int   occlusionTexture{-1};
+	// float occlusionTextureStrength{1};
+
+	// // Extensions
+	// KHR_materials_specular          specular;
+	// KHR_texture_transform           textureTransform;
+	// KHR_materials_clearcoat         clearcoat;
+	// KHR_materials_sheen             sheen;
+	// KHR_materials_transmission      transmission;
+	// KHR_materials_unlit             unlit;
+	// KHR_materials_anisotropy        anisotropy;
+	// KHR_materials_ior               ior;
+	// KHR_materials_volume            volume;
+	// KHR_materials_displacement      displacement;
+	// KHR_materials_emissive_strength emissiveStrength;
+
+	// // Tiny Reference
+	// const tinygltf::Material* tmaterial{nullptr};
 	};
 
 }

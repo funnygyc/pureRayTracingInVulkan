@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Utilities/Glm.hpp"
-#include "Vulkan/Vulkan.hpp"
+#include "../Utilities/Glm.hpp"
+#include "../Vulkan/Vulkan.hpp"
 #include <array>
 
 namespace Assets
@@ -13,6 +13,7 @@ namespace Assets
 		glm::vec3 Normal;
 		glm::vec2 TexCoord;
 		int32_t MaterialIndex;
+		glm::vec3 Tangent;
 
 		bool operator==(const Vertex& other) const
 		{
@@ -20,7 +21,8 @@ namespace Assets
 				Position == other.Position &&
 				Normal == other.Normal &&
 				TexCoord == other.TexCoord &&
-				MaterialIndex == other.MaterialIndex;
+				MaterialIndex == other.MaterialIndex &&
+				Tangent == other.Tangent;
 		}
 
 		static VkVertexInputBindingDescription GetBindingDescription()
@@ -55,6 +57,11 @@ namespace Assets
 			attributeDescriptions[3].location = 3;
 			attributeDescriptions[3].format = VK_FORMAT_R32_SINT;
 			attributeDescriptions[3].offset = offsetof(Vertex, MaterialIndex);
+
+			attributeDescriptions[4].binding = 0;
+			attributeDescriptions[4].location = 4;
+			attributeDescriptions[4].format = VK_FORMAT_R32G32B32_SFLOAT;
+			attributeDescriptions[4].offset = offsetof(Vertex, Tangent);
 
 			return attributeDescriptions;
 		}

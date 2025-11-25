@@ -1,6 +1,6 @@
 #include "Texture.hpp"
-#include "Utilities/StbImage.hpp"
-#include "Utilities/Exception.hpp"
+#include "../Utilities/StbImage.hpp"
+#include "../Utilities/Exception.hpp"
 #include <chrono>
 #include <iostream>
 
@@ -24,7 +24,15 @@ Texture Texture::LoadTexture(const std::string& filename, const Vulkan::SamplerC
 	std::cout << "(" << width << " x " << height << " x " << channels << ") ";
 	std::cout << elapsed << "s" << std::endl;
 
-	return Texture(width, height, channels, pixels);
+	// return Texture(width, height, channels, pixels);
+	// configure samplerConfig
+	Texture texture(width, height, channels, pixels);
+	texture.samplerConfig_.MagFilter = samplerConfig.MagFilter;
+	texture.samplerConfig_.MinFilter = samplerConfig.MinFilter;
+	texture.samplerConfig_.AddressModeU = samplerConfig.AddressModeU;
+	texture.samplerConfig_.AddressModeV = samplerConfig.AddressModeV;
+	texture.samplerConfig_.AddressModeW = samplerConfig.AddressModeW;
+	return texture;
 }
 
 Texture::Texture(int width, int height, int channels, unsigned char* const pixels) :

@@ -3,23 +3,239 @@
 #extension GL_ARB_shader_clock : require
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_ray_tracing : require
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_debug_printf : require
 
 #include "Heatmap.glsl"
-#include "Random.glsl"
+// #include "Random.glsl"
 #include "RayPayload.glsl"
 #include "UniformBufferObject.glsl"
+#include "Material.glsl"
 
 layout(binding = 0, set = 0) uniform accelerationStructureEXT Scene;
 layout(binding = 1, rgba32f) uniform image2D AccumulationImage;
 layout(binding = 2, rgba8) uniform image2D OutputImage;
 layout(binding = 3) readonly uniform UniformBufferObjectStruct { UniformBufferObject Camera; };
+layout(binding = 4) readonly buffer VertexArray { float Vertices[]; };
+layout(binding = 5) readonly buffer IndexArray { uint Indices[]; };
+layout(binding = 6) readonly buffer MaterialArray { Material[] Materials; };
+layout(binding = 7) readonly buffer OffsetArray { uvec2[] Offsets; };
+layout(binding = 8) uniform sampler2D[] TextureSamplers;
+layout(binding = 10) readonly buffer shadeMaterialArray {GltfShadeMaterial[] gltfshadematerials;};
+
+#include "layouts.glsl"
 
 layout(location = 0) rayPayloadEXT RayPayload Ray;
+//要将ray 转化成mat4x4 RayMat//其实也不一定需要
+//合并vk_traceray和RaytracingInvulkan的rgen。
 
+#include "traceray_rtx.glsl"
+//#include "raytracing.glsl"
+#include "pbr_gltf.glsl"
+#include "gltf_material.glsl"
+
+
+
+#define RR 1        // Using russian roulette
+#define RR_DEPTH 0  // Minimum depth
+
+
+
+// //globals.glsl
+// struct Ray
+// {
+//   vec3 origin;
+//   vec3 direction;
+// };
+
+
+//-----------------------------------------------------------------------
+//-----------------------------------------------------------------------
+// from pathtrace.glsl
+vec3 PathTrace(RayT r)
+{
+  vec3 radiance   = vec3(0.0);
+  vec3 throughput = vec3(1.0);
+  vec3 absorption = vec3(0.0);
+
+  for(int depth = 0; depth < Camera.NumberOfBounces; depth++)
+  {
+    ClosestHit(r);
+
+    // Hitting the environment
+	  //prd.hitT对应rayMat[0][0], raypayload ray = mattoray(raymat); 整个矩阵00是gl_HitTEXT，其他是用来vk_traceray的方式创建ray的
+    // if(prd.hitT == INFINITY)
+    if(Ray.hitT == INFINITY)
+    {
+/*
+      if(rtxState.debugging_mode != eNoDebug)
+      {
+        if(depth != rtxState.maxDepth - 1)
+          return vec3(0);
+        if(rtxState.debugging_mode == eRadiance)
+          return radiance;
+        else if(rtxState.debugging_mode == eWeight)
+          return throughput;
+        else if(rtxState.debugging_mode == eRayDir)
+          return (r.direction + vec3(1)) * 0.5;
+      }
+
+      vec3 env;
+      if(_sunAndSky.in_use == 1)
+        env = sun_and_sky(_sunAndSky, r.direction);
+      else
+      {
+        vec2 uv = GetSphericalUv(r.direction);  // See sampling.glsl
+        env     = texture(environmentTexture, uv).rgb;
+      }
+      // Done sampling return
+      return radiance + (env * rtxState.hdrMultiplier * throughput);
+*/
+		if(Camera.HasSky){
+      const float t = 0.5*(normalize(r.direction).y + 1);
+      const vec3 skycolor = mix(vec3(1.0),vec3(0.5,0.7,1.0),t);
+      return radiance + skycolor * throughput;
+    }
+    else{
+      return radiance + vec3(0);
+    }
+	}
+
+
+    BsdfSampleRec bsdfSampleRec;
+
+    // Get Position, Normal, Tangents, Texture Coordinates, Color
+    //ShadeState sstate = GetShadeState(prd);
+    ShadeState sstate = GetShadeState(Ray);
+
+    State state;
+    state.position       = sstate.position;
+    state.normal         = sstate.normal;
+    //state.tangent        = sstate.tangent_u[0];
+    //state.bitangent      = sstate.tangent_v[0];
+    state.texCoord       = sstate.text_coords[0];
+    state.matID          = sstate.matIndex;
+    state.isEmitter      = false;
+    state.specularBounce = false;
+    state.isSubsurface   = false;
+    state.ffnormal       = dot(state.normal, r.direction) <= 0.0 ? state.normal : -state.normal;
+
+    // get tangent bitangent
+    vec3 upVector = abs(state.ffnormal.z) < 0.999 ? vec3(0,0,1) : vec3(1,0,0);
+    state.tangent = normalize(cross(upVector, state.ffnormal));
+    state.bitangent = cross(state.ffnormal, state.tangent);
+
+    // Filling material structures
+    GetMaterialsAndTextures(state, r);
+
+    // Color at vertices
+    state.mat.albedo *= sstate.color;
+
+    // Debugging info
+    //if(rtxState.debugging_mode != eNoDebug && rtxState.debugging_mode < eRadiance)
+    //  return DebugInfo(state);
+
+    // KHR_materials_unlit
+    //if(state.mat.unlit)
+    //{
+    //  return radiance + state.mat.albedo * throughput;
+    //}
+
+    // Reset absorption when ray is going out of surface
+    if(dot(state.normal, state.ffnormal) > 0.0)
+    {
+      absorption = vec3(0.0);
+    }
+
+    // Emissive material
+    radiance += state.mat.emission * throughput;
+
+
+
+
+
+    // Add absoption (transmission / volume)
+    throughput *= exp(-absorption * Ray.hitT);
+
+    //// Light and environment contribution
+    //VisibilityContribution vcontrib = DirectLight(r, state);
+    //vcontrib.radiance *= throughput;
+
+    // Sampling for the next ray
+    bsdfSampleRec.f = PbrSample(state, -r.direction, state.ffnormal, bsdfSampleRec.L, bsdfSampleRec.pdf, Ray.RandomSeed);
+
+    // Set absorption only if the ray is currently inside the object.
+    if(dot(state.ffnormal, bsdfSampleRec.L) < 0.0)
+    {
+      absorption = -log(state.mat.attenuationColor) / vec3(state.mat.attenuationDistance);
+    }
+
+    if(bsdfSampleRec.pdf > 0.0)
+    {
+      throughput *= bsdfSampleRec.f * abs(dot(state.ffnormal, bsdfSampleRec.L)) / bsdfSampleRec.pdf;
+    }
+    else
+    {
+      break;
+    }
+
+    //// Debugging info
+    //if(rtxState.debugging_mode != eNoDebug && (depth == rtxState.maxDepth - 1))
+    //{
+    //  if(rtxState.debugging_mode == eRadiance)
+    //    return vcontrib.radiance;
+    //  else if(rtxState.debugging_mode == eWeight)
+    //    return throughput;
+    // else if(rtxState.debugging_mode == eRayDir)
+    //    return (bsdfSampleRec.L + vec3(1)) * 0.5;
+    //}
+
+#ifdef RR
+    // For Russian-Roulette (minimizing live state)
+    float rrPcont = (depth >= RR_DEPTH) ?
+                        min(max(throughput.x, max(throughput.y, throughput.z)) * state.eta * state.eta + 0.001, 0.95) :
+                        1.0;
+#endif
+
+    // Next ray
+    r.direction = bsdfSampleRec.L;
+    r.origin = OffsetRay(sstate.position, dot(bsdfSampleRec.L, state.ffnormal) > 0 ? state.ffnormal : -state.ffnormal);
+
+    // We are adding the contribution to the radiance only if the ray is not occluded by an object.
+    // This is done here to minimize live state across ray-trace calls.
+    //if(vcontrib.visible == true)
+    //{
+    //  // Shoot shadow ray up to the light (1e32 == environement)
+    //  Ray  shadowRay = Ray(r.origin, vcontrib.lightDir);
+    //  bool inShadow  = AnyHit(shadowRay, vcontrib.lightDist);
+    //  if(!inShadow)
+    //  {
+    //    radiance += vcontrib.radiance;
+    //  }
+    //}
+
+
+#ifdef RR
+    if(rand(Ray.RandomSeed) >= rrPcont)
+      break;                // paths with low throughput that won't contribute
+    throughput /= rrPcont;  // boost the energy of the non-terminated paths
+#endif
+  }
+
+
+  return radiance;
+}
+
+vec3 samplePixel(vec4 origin, vec4 direction, uint RandomSeed)
+{
+	RayT ray = RayT(origin.xyz, direction.xyz, RandomSeed);
+	vec3 radiance = PathTrace(ray);
+	return radiance;
+}
 
 void main() 
 {
-	const uint64_t clock = Camera.ShowHeatmap ? clockARB() : 0;
+	//const uint64_t clock = Camera.ShowHeatmap ? clockARB() : 0;
 
 	// Initialise separate random seeds for the pixel and the rays.
 	// - pixel: we want the same random seed for each pixel to get a homogeneous anti-aliasing.
@@ -40,45 +256,9 @@ void main()
 		vec4 origin = Camera.ModelViewInverse * vec4(offset, 0, 1);
 		vec4 target = Camera.ProjectionInverse * (vec4(uv.x, uv.y, 1, 1));
 		vec4 direction = Camera.ModelViewInverse * vec4(normalize(target.xyz * Camera.FocusDistance - vec3(offset, 0)), 0);
-		vec3 rayColor = vec3(1);
-
-		// Ray scatters are handled in this loop. There are no recursive traceRayEXT() calls in other shaders.
-		for (uint b = 0; b <= Camera.NumberOfBounces; ++b)
-		{
-			const float tMin = 0.001;
-			const float tMax = 10000.0;
-
-			// If we've exceeded the ray bounce limit without hitting a light source, no light is gathered.
-			// Light emitting materials never scatter in this implementation, allowing us to make this logical shortcut.
-			if (b == Camera.NumberOfBounces) 
-			{
-				rayColor = vec3(0, 0, 0);
-				break;
-			}
-
-			traceRayEXT(
-				Scene, gl_RayFlagsOpaqueEXT, 0xff, 
-				0 /*sbtRecordOffset*/, 0 /*sbtRecordStride*/, 0 /*missIndex*/, 
-				origin.xyz, tMin, direction.xyz, tMax, 0 /*payload*/);
 			
-			const vec3 hitColor = Ray.ColorAndDistance.rgb;
-			const float t = Ray.ColorAndDistance.w;
-			const bool isScattered = Ray.ScatterDirection.w > 0;
-
-			rayColor *= hitColor;
-
-			// Trace missed, or end of trace.
-			if (t < 0 || !isScattered)
-			{				
-				break;
-			}
-
-			// Trace hit.
-			origin = origin + t * direction;
-			direction = vec4(Ray.ScatterDirection.xyz, 0);
-		}
-
-		pixelColor += rayColor;
+		pixelColor += samplePixel(origin, direction, Ray.RandomSeed);
+		//debug怎么用//debugPrintfEXT("xxxxxx = %f\n", pixelColor.r);
 	}
 
 	const bool accumulate = Camera.NumberOfSamples != Camera.TotalNumberOfSamples;
@@ -89,15 +269,15 @@ void main()
 	// Apply raytracing-in-one-weekend gamma correction.
 	pixelColor = sqrt(pixelColor);
 
-	if (Camera.ShowHeatmap)
-	{
-		const uint64_t deltaTime = clockARB() - clock;
-		const float heatmapScale = 1000000.0f * Camera.HeatmapScale * Camera.HeatmapScale;
-		const float deltaTimeScaled = clamp(float(deltaTime) / heatmapScale, 0.0f, 1.0f);
+	//if (Camera.ShowHeatmap)
+	//{
+	//	const uint64_t deltaTime = clockARB() - clock;
+	//	const float heatmapScale = 1000000.0f * Camera.HeatmapScale * Camera.HeatmapScale;
+	//	const float deltaTimeScaled = clamp(float(deltaTime) / heatmapScale, 0.0f, 1.0f);
 
-		pixelColor = heatmap(deltaTimeScaled);
-	}
+	//	pixelColor = heatmap(deltaTimeScaled);
+	//}
 
 	imageStore(AccumulationImage, ivec2(gl_LaunchIDEXT.xy), vec4(accumulatedColor, 0));
-    imageStore(OutputImage, ivec2(gl_LaunchIDEXT.xy), vec4(pixelColor, 0));
+  imageStore(OutputImage, ivec2(gl_LaunchIDEXT.xy), vec4(pixelColor, 0));
 }

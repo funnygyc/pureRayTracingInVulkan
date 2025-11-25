@@ -262,7 +262,7 @@ void RayTracer::OnScroll(const double xoffset, const double yoffset)
 
 void RayTracer::LoadScene(const uint32_t sceneIndex)
 {
-	auto [models, textures] = SceneList::AllScenes[sceneIndex].second(cameraInitialSate_);
+	auto [models, textures, gltfMaterials] = SceneList::AllScenes[sceneIndex].second(cameraInitialSate_);
 
 	// If there are no texture, add a dummy one. It makes the pipeline setup a lot easier.
 	if (textures.empty())
@@ -270,7 +270,7 @@ void RayTracer::LoadScene(const uint32_t sceneIndex)
 		textures.push_back(Assets::Texture::LoadTexture("../assets/textures/white.png", Vulkan::SamplerConfig()));
 	}
 	
-	scene_.reset(new Assets::Scene(CommandPool(), std::move(models), std::move(textures)));
+	scene_.reset(new Assets::Scene(CommandPool(), std::move(models), std::move(textures), std::move(gltfMaterials)));
 	sceneIndex_ = sceneIndex;
 
 	userSettings_.FieldOfView = cameraInitialSate_.FieldOfView;

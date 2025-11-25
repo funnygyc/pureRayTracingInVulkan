@@ -15,7 +15,7 @@ layout(binding = 9) readonly buffer SphereArray { vec4[] Spheres; };
 #include "Vertex.glsl"
 
 hitAttributeEXT vec4 Sphere;
-rayPayloadInEXT RayPayload Ray;
+rayPayloadInEXT RayPayloadOld Ray;
 
 vec2 GetSphereTexCoord(const vec3 point)
 {

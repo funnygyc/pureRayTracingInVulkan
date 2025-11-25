@@ -9,9 +9,11 @@ namespace Assets
 {
 	class Model;
 	class Texture;
+	struct GltfMaterial;
 }
 
-typedef std::tuple<std::vector<Assets::Model>, std::vector<Assets::Texture>> SceneAssets;
+typedef std::tuple<std::vector<Assets::Model>, std::vector<Assets::Texture>, std::vector<Assets::GltfMaterial>> SceneAssets;
+// typedef std::tuple<std::vector<Assets::Model>, std::vector<Assets::Texture>, std::vector<Assets::GltfMaterial>> SceneGltfAssets;
 
 class SceneList final
 {
@@ -34,6 +36,7 @@ public:
 	static SceneAssets LucyInOneWeekend(CameraInitialSate& camera);
 	static SceneAssets CornellBox(CameraInitialSate& camera);
 	static SceneAssets CornellBoxLucy(CameraInitialSate& camera);
+	static SceneAssets GltfTest(CameraInitialSate& camera);
 
 	static const std::vector<std::pair<std::string, std::function<SceneAssets (CameraInitialSate&)>>> AllScenes;
 };

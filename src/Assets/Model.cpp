@@ -4,6 +4,8 @@
 #include "Sphere.hpp"
 #include "Utilities/Exception.hpp"
 #include "Utilities/Console.hpp"
+// #include "AccessorData.hpp"
+#include "boundingbox.hpp"
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtc/matrix_inverse.hpp>
@@ -15,6 +17,7 @@
 #include <iostream>
 #include <unordered_map>
 #include <vector>
+#include <set>
 
 using namespace glm;
 
@@ -338,6 +341,586 @@ Model::Model(std::vector<Vertex>&& vertices, std::vector<uint32_t>&& indices, st
 	materials_(std::move(materials)),
 	procedural_(procedural)
 {
+}
+
+std::vector<std::string> split(std::string &s){
+    std::istringstream iss(s);
+    std::vector<std::string> strs;
+
+    std::string temp;
+    while(getline(iss, temp, '/')){
+        strs.push_back(move(temp));
+    }
+    return strs;
+}
+
+VkFilter getVkFilterMode(int32_t filterMode){
+    switch (filterMode){
+        case 9728:
+            return VK_FILTER_NEAREST; // NEAREST
+        case 9729:
+            return VK_FILTER_LINEAR;  // LINEAR
+        case 9984:
+            return VK_FILTER_NEAREST;  // NEAREST_MIPMAP_NEAREST
+        case 9985:
+            return VK_FILTER_LINEAR;  // LINEAR_MIPMAP_NEAREST
+        case 9986:
+            return VK_FILTER_NEAREST;  // NEAREST_MIPMAP_LINEAR
+        case 9987:
+            return VK_FILTER_LINEAR;  // LINEAR_MIPMAP_LINEAR
+        default:
+			return VK_FILTER_NEAREST;  
+    }
+}
+
+VkSamplerAddressMode getVkWrapMode(int32_t wrapMode){
+    switch(wrapMode){
+        case 33071:
+            return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        case 33648:
+            return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+        case 10497:
+            return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+		default:
+			return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    }
+}
+
+std::tuple<std::vector<Model>, std::vector<Gltf::RST>, std::vector<Gltf::Texture>, std::vector<GltfMaterial>> Model::LoadGltfScene(const std::string& filename, Dimensions &sceneDimension)
+{
+	std::tuple<std::vector<Model>, std::vector<Gltf::RST>, std::vector<Gltf::Texture>, std::vector<GltfMaterial>> result;
+	std::vector<Model> models;
+	std::vector<Gltf::RST> rsts;
+	std::vector<Gltf::Texture> texs;
+	std::vector<GltfMaterial> gltfMaterials;
+
+	std::vector<Gltf::Mesh> meshes;
+	std::vector<Vertex> vertices;
+	std::vector<uint32_t> indices;
+	std::vector<Material> materials;
+
+	LoadGltfModel(filename, meshes, texs, gltfMaterials);
+
+	for(auto &mesh : meshes){
+		vertices = mesh.mVertices;
+		indices = mesh.mIndices;
+		int materialIndex = vertices[0].MaterialIndex;
+		
+		if(gltfMaterials[materialIndex].emissiveFactor != vec3(0) && gltfMaterials[materialIndex].baseColorTexture == -1){
+			materials.push_back(Material::DiffuseLight(gltfMaterials[materialIndex].emissiveFactor, gltfMaterials[materialIndex].emissiveTexture));
+		}
+		else{
+			materials.push_back(Material::Lambertian(vec3(gltfMaterials[materialIndex].baseColorFactor.r, gltfMaterials[materialIndex].baseColorFactor.g, gltfMaterials[materialIndex].baseColorFactor.b), gltfMaterials[materialIndex].baseColorTexture));
+		}
+		models.push_back(Model(std::move(vertices),std::move(indices),std::move(materials), nullptr));
+
+		Gltf::RST temprst = {
+			mesh.mScale,
+			mesh.mTranslation,
+			mesh.mRotation
+		};
+		rsts.push_back(temprst);
+	}
+	
+	nvh::Bbox sceneBox;
+	for(auto &mesh : meshes){
+		Gltf::Mesh primitiveMesh = mesh;
+		nvh::Bbox box(primitiveMesh.posMin, primitiveMesh.posMax);
+		box = box.transform(primitiveMesh.matrix);
+		sceneBox.insert(box);
+	}
+	if(sceneBox.isEmpty() || !sceneBox.isVolume()){
+		sceneBox.insert({-1.0f,-1.0f,-1.0f});
+		sceneBox.insert({1.0f,1.0f,1.0f});
+	}
+
+	sceneDimension.Min = sceneBox.min();
+	sceneDimension.Max = sceneBox.max();
+	sceneDimension.Size = sceneBox.extents();
+	sceneDimension.Center = sceneBox.center();
+	sceneDimension.Radius = sceneBox.radius();
+
+	result = make_tuple(models, rsts, texs, gltfMaterials);
+
+	return result;
+}
+
+glm::mat4 getLocalMatrix(const tinygltf::Node& inputNode){
+    glm::vec3 translation{};
+    glm::vec3 scale{1.0f};
+    glm::quat rotation{};
+    glm::mat4 matrix{1};
+
+    if(inputNode.translation.size() == 3){
+        translation = glm::make_vec3(inputNode.translation.data());
+    }
+    if(inputNode.rotation.size() == 4){
+        glm::quat q = glm::make_quat(inputNode.rotation.data());
+        rotation = glm::mat4(q);
+    }
+    if(inputNode.scale.size() == 3){
+        scale = glm::make_vec3(inputNode.scale.data());
+    }
+    if(inputNode.matrix.size() == 16){
+        matrix = glm::make_mat4x4(inputNode.matrix.data());
+    }
+
+    matrix = glm::translate(matrix, glm::vec3(translation));
+    glm::quat q = glm::quat(rotation);
+    matrix *= glm::mat4(q);
+    matrix = glm::scale(matrix, glm::vec3(scale));
+
+    return matrix;
+}
+
+void Model::processNode(const tinygltf::Model &tmodel, int nodeIdx, const glm::mat4& parentMatrix, std::map<int,glm::mat4>& meshMatrix){
+    const auto& tnode = tmodel.nodes[nodeIdx];
+    glm::mat4 matrix = getLocalMatrix(tnode);
+    glm::mat4 worldMatrix = parentMatrix * matrix;
+
+    if(tnode.mesh > -1){
+        meshMatrix.insert({tnode.mesh, worldMatrix});
+    }
+
+    for(auto child : tnode.children){
+        processNode(tmodel, child, worldMatrix, meshMatrix);
+    }
+
+}
+
+void Model::importRST(Gltf::Mesh& primMeshes, const tinygltf::Node& node){
+    if(!node.rotation.empty()){
+        primMeshes.mRotation.x = node.rotation[0];
+        primMeshes.mRotation.y = node.rotation[1];
+        primMeshes.mRotation.z = node.rotation[2];
+        primMeshes.mRotation.w = node.rotation[3];
+    }
+    else{
+        primMeshes.mRotation.x = 1;
+        primMeshes.mRotation.y = 0;
+        primMeshes.mRotation.z = 0;
+        primMeshes.mRotation.w = 1;
+    }
+
+    if(!node.scale.empty()){
+        primMeshes.mScale.x = node.scale[0];
+        primMeshes.mScale.y = node.scale[1];
+        primMeshes.mScale.z = node.scale[2];
+    }
+    else{
+        primMeshes.mScale.x = 1;
+        primMeshes.mScale.y = 1;
+        primMeshes.mScale.z = 1;
+    }
+
+    if(!node.translation.empty()){
+        primMeshes.mTranslation.x = node.translation[0];
+        primMeshes.mTranslation.y = node.translation[1];
+        primMeshes.mTranslation.z = node.translation[2];
+    }
+    else{
+        primMeshes.mTranslation.x = 0;
+        primMeshes.mTranslation.y = 0;
+        primMeshes.mTranslation.z = 0;
+    }
+}
+
+void createTangents(Gltf::Mesh& resultMesh)
+{
+
+    // #TODO - Should calculate tangents using default MikkTSpace algorithms
+    // See: https://github.com/mmikk/MikkTSpace
+
+    int vertexCount = resultMesh.mVertices.size();
+    std::vector<glm::vec3> tangent(vertexCount);
+    std::vector<glm::vec3> bitangent(vertexCount);
+
+    // Current implementation
+    // http://foundationsofgameenginedev.com/FGED2-sample.pdf
+    int indexCount = resultMesh.mIndices.size();
+    for(size_t i = 0; i < indexCount; i += 3)
+    {
+        // local index
+        uint32_t i0 = resultMesh.mIndices[i + 0];
+        uint32_t i1 = resultMesh.mIndices[i + 1];
+        uint32_t i2 = resultMesh.mIndices[i + 2];
+        assert(i0 < vertexCount);
+        assert(i1 < vertexCount);
+        assert(i2 < vertexCount);
+
+
+        // // global index
+        // uint32_t gi0 = i0 + resultMesh.vertexOffset;
+        // uint32_t gi1 = i1 + resultMesh.vertexOffset;
+        // uint32_t gi2 = i2 + resultMesh.vertexOffset;
+
+        const auto& p0 = resultMesh.mVertices[i0].Position;
+        const auto& p1 = resultMesh.mVertices[i1].Position;
+        const auto& p2 = resultMesh.mVertices[i2].Position;
+
+        const auto& uv0 = resultMesh.mVertices[i0].TexCoord;
+        const auto& uv1 = resultMesh.mVertices[i1].TexCoord;
+        const auto& uv2 = resultMesh.mVertices[i2].TexCoord;
+
+        glm::vec3 e1 = p1 - p0;
+        glm::vec3 e2 = p2 - p0;
+
+        glm::vec2 duvE1 = uv1 - uv0;
+        glm::vec2 duvE2 = uv2 - uv0;
+
+        float r = 1.0F;
+        float a = duvE1.x * duvE2.y - duvE2.x * duvE1.y;
+        if(fabs(a) > 0)  // Catch degenerated UV
+        {
+        r = 1.0f / a;
+        }
+
+        glm::vec3 t = (e1 * duvE2.y - e2 * duvE1.y) * r;
+        glm::vec3 b = (e2 * duvE1.x - e1 * duvE2.x) * r;
+
+
+        tangent[i0] += t;
+        tangent[i1] += t;
+        tangent[i2] += t;
+
+        bitangent[i0] += b;
+        bitangent[i1] += b;
+        bitangent[i2] += b;
+    }
+
+    for(uint32_t a = 0; a < vertexCount; a++)
+    {
+        const auto& t = tangent[a];
+        const auto& b = bitangent[a];
+        const auto& n = resultMesh.mVertices[a].Normal;
+
+        // Gram-Schmidt orthogonalize
+        glm::vec3 otangent = glm::normalize(t - (glm::dot(n, t) * n));
+
+        // In case the tangent is invalid
+        if(otangent == glm::vec3(0, 0, 0))
+        {
+            // otangent = glm::vec3(makeFastTangent(n));
+            if(abs(n.x) > abs(n.y)){
+                otangent = glm::vec3(n.z, 0, -n.x) / sqrt(n.x*n.x + n.z*n.z);
+            }
+            else{
+                otangent = glm::vec3(n.z, -n.z, n.y) / sqrt(n.y*n.y + n.z*n.z);
+            }
+        }
+
+        // // Calculate handedness
+        // float handedness = (glm::dot(glm::cross(n, t), b) <= 0.0F) ? 1.0F : -1.0F;
+        // m_tangents.emplace_back(otangent.x, otangent.y, otangent.z, handedness);
+        resultMesh.mVertices[a].Tangent = glm::vec3(otangent.x, otangent.y, otangent.z);
+    }
+}
+
+
+void Model::importMaterial(std::vector<GltfMaterial> &gltfMats, const tinygltf::Material &material, const tinygltf::Model &data){
+
+    GltfMaterial gmat;
+    // gmat.tmaterial = &tmat;  // Reference
+
+    // gmat.alphaCutoff              = static_cast<float>(tmat.alphaCutoff);
+    // gmat.alphaMode                = tmat.alphaMode == "MASK" ? 1 : (tmat.alphaMode == "BLEND" ? 2 : 0);
+    gmat.doubleSided              = material.doubleSided ? 1 : 0;
+    gmat.emissiveFactor           = material.emissiveFactor.size() == 3 ?
+                                        glm::vec3(material.emissiveFactor[0], material.emissiveFactor[1], material.emissiveFactor[2]) :
+                                        glm::vec3(0.f);
+    if(material.emissiveTexture.index < 0){
+        gmat.emissiveTexture = -1;
+    }  
+    else{
+        gmat.emissiveTexture = data.textures[material.emissiveTexture.index].source;
+    }   
+    
+    auto& tpbr = material.pbrMetallicRoughness;
+    gmat.baseColorFactor =
+        glm::vec4(tpbr.baseColorFactor[0], tpbr.baseColorFactor[1], tpbr.baseColorFactor[2], tpbr.baseColorFactor[3]);
+    if(tpbr.baseColorTexture.index < 0){
+        gmat.baseColorTexture = -1;
+    }
+    else{
+        gmat.baseColorTexture = data.textures[tpbr.baseColorTexture.index].source;
+    }
+    gmat.metallicFactor           = static_cast<float>(tpbr.metallicFactor);
+    gmat.metallicRoughnessTexture = tpbr.metallicRoughnessTexture.index;
+    gmat.roughnessFactor          = static_cast<float>(tpbr.roughnessFactor);
+    
+    
+    // gmat.emissiveTexture          = tmat.emissiveTexture.index;
+    gmat.normalTexture            = material.normalTexture.index;
+    gmat.normalTextureScale       = static_cast<float>(material.normalTexture.scale);
+    // gmat.occlusionTexture         = tmat.occlusionTexture.index;
+    // gmat.occlusionTextureStrength = static_cast<float>(tmat.occlusionTexture.strength);
+
+    // // PbrMetallicRoughness
+    // auto& tpbr = tmat.pbrMetallicRoughness;
+    // gmat.baseColorFactor =
+    //     glm::vec4(tpbr.baseColorFactor[0], tpbr.baseColorFactor[1], tpbr.baseColorFactor[2], tpbr.baseColorFactor[3]);
+    // gmat.baseColorTexture         = tpbr.baseColorTexture.index;
+    // gmat.metallicFactor           = static_cast<float>(tpbr.metallicFactor);
+    // gmat.metallicRoughnessTexture = tpbr.metallicRoughnessTexture.index;
+    // gmat.roughnessFactor          = static_cast<float>(tpbr.roughnessFactor);
+
+    // // Extensions
+    // gmat.specular         = tinygltf::utils::getSpecular(tmat);
+    // gmat.textureTransform = tinygltf::utils::getTextureTransform(tpbr.baseColorTexture);
+    // gmat.unlit            = tinygltf::utils::getUnlit(tmat);
+    // gmat.anisotropy       = tinygltf::utils::getAnisotropy(tmat);
+    // gmat.clearcoat        = tinygltf::utils::getClearcoat(tmat);
+    // gmat.sheen            = tinygltf::utils::getSheen(tmat);
+    // gmat.transmission     = tinygltf::utils::getTransmission(tmat);
+    // gmat.ior              = tinygltf::utils::getIor(tmat);
+    // gmat.volume           = tinygltf::utils::getVolume(tmat);
+    // gmat.displacement     = tinygltf::utils::getDisplacement(tmat);
+    // gmat.emissiveStrength = tinygltf::utils::getEmissiveStrength(tmat);
+    // gmat.emissiveFactor *= gmat.emissiveStrength.emissiveStrength;
+
+    // m_materials.emplace_back(gmat);
+    gltfMats.emplace_back(gmat);
+
+}
+
+void Model::LoadGltfModel(std::string fileName, std::vector<Gltf::Mesh> &meshes, std::vector<Gltf::Texture> &texs, std::vector<GltfMaterial> &gltfMats)
+{
+	std::pair<std::vector<Gltf::Mesh>,std::vector<Gltf::Texture>> result;
+    std::set<int> checkMat;
+    int matId;
+    tinygltf::TinyGLTF m_gltfContext;
+    tinygltf::Model m_model = {};
+
+    std::string error;
+    std::string warning;
+    std::string path = fileName;
+	std::cout << "- loading '" << path << "'... " << std::endl;
+    bool binary   = false;
+    size_t extPos = path.rfind('.', path.length());
+    if (extPos != std::string::npos)
+    {
+        binary = (path.substr(extPos + 1, path.length() - extPos) == "glb");
+    }
+    bool modelLoaded = binary ?
+        m_gltfContext.LoadBinaryFromFile(&m_model, &error, &warning, path) :
+        m_gltfContext.LoadASCIIFromFile(&m_model, &error, &warning, path);
+    if (!modelLoaded)
+    {
+        Throw(std::runtime_error("Failed to load GLTF model!"));
+    }
+    // LoadGltfSamplers(scene);
+    // LoadGltfTextures(scene);
+    // LoadGltfMaterials(scene);
+    // LoadGltfMeshes(scene);
+    // LoadGltfRenderableNodes(scene);
+    // scene->UpdateAABB();
+
+    gltfMats.reserve(m_model.materials.size());
+    //load texture 
+    // auto fname = split(fileName)[0];
+    // std::cout << " (textures at '" << fname << "') " << std::endl;
+    for(int i = 0; i < m_model.images.size(); i++){
+        Gltf::Texture temp;
+        // temp.textureImage = fname + "/" + m_model.images[i].uri;
+        temp.textureImage = m_model.images[i].uri;
+        texs.push_back(temp);
+    }
+    for(int i = 0; i < m_model.textures.size(); i++){
+        Gltf::TextureSampler textureSampler;
+        if(m_model.textures[i].sampler == -1){
+            textureSampler.magFilter = VK_FILTER_NEAREST;
+            textureSampler.minFilter = VK_FILTER_NEAREST;
+            textureSampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            textureSampler.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            textureSampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        }
+        else{
+            textureSampler.magFilter = getVkFilterMode(m_model.samplers[m_model.textures[i].sampler].magFilter);
+            textureSampler.minFilter = getVkFilterMode(m_model.samplers[m_model.textures[i].sampler].minFilter);
+            textureSampler.addressModeU = getVkWrapMode(m_model.samplers[m_model.textures[i].sampler].wrapS);
+            textureSampler.addressModeV = getVkWrapMode(m_model.samplers[m_model.textures[i].sampler].wrapT);
+            // textureSampler.addressModeW = getVkWrapMode(m_model.samplers[m_model.textures[i].sampler].wrapR);
+			textureSampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        }
+        texs[m_model.textures[i].source].textureSampler = textureSampler;
+    }
+    
+    const tinygltf::Scene &scene = m_model.scenes[0];
+    std::map<int,glm::mat4> meshMatrix;
+
+    for(size_t i = 0; i < scene.nodes.size(); i++){
+        int nodeIdx = scene.nodes[i];
+        processNode(m_model, nodeIdx, glm::mat4(1),meshMatrix);
+    }
+    
+    std::cout << " (meshes: " << m_model.meshes.size() << ", materials: " << m_model.materials.size() << ", textures: " << m_model.textures.size() << ") " << std::endl;
+    for(size_t idx = 0; idx < m_model.meshes.size(); idx++){
+        const tinygltf::Mesh& mesh = m_model.meshes[idx];
+        auto worldMatrix = meshMatrix[idx];
+        const auto transformIT = glm::transpose(glm::inverse(worldMatrix));
+
+        for(int j = 0; j < mesh.primitives.size();j++){
+            Gltf::Mesh primMeshes;
+            importRST(primMeshes, m_model.nodes[idx]);
+            const tinygltf::Primitive& primitiveData = mesh.primitives[j];
+            matId = primitiveData.material;
+            const tinygltf::Accessor& indexAccessor = m_model.accessors[primitiveData.indices];
+            AccessorData indexData(m_model, indexAccessor);
+
+            switch(indexData.GetNbComponents()){
+                case 2:
+                    for(size_t i=0; i < indexAccessor.count; i++){
+                        primMeshes.mIndices.push_back((unsigned int)*indexData.GetElement<unsigned short>(i));
+                    }
+                    break;
+                case 4:
+                    for(size_t i=0; i < indexAccessor.count; i++){
+                        primMeshes.mIndices.push_back((unsigned int)*indexData.GetElement<unsigned int>(i));
+                    }
+                    break;
+                default:
+                    //error
+                    break;
+            }
+
+            //get number of vertices
+            size_t nVertices = 0;
+            {
+                auto& firstAttrib = *primitiveData.attributes.begin();
+                const tinygltf::Accessor& accessor = m_model.accessors[firstAttrib.second];
+                nVertices = accessor.count;
+
+                for(auto& attrib : primitiveData.attributes){
+                    const tinygltf::Accessor& attribAccessor = m_model.accessors[attrib.second];
+                    assert(attribAccessor.count == nVertices);
+                }
+            }
+
+            primMeshes.posMin = glm::vec3(std::numeric_limits<float>::max());
+            primMeshes.posMax = glm::vec3(std::numeric_limits<float>::min());
+
+            for(size_t i = 0; i<nVertices;i++){
+                glm::vec3 pos(0);
+                glm::vec3 normal(0);
+                glm::vec2 textureCoordinate(0);
+                glm::vec3 tangent(0);
+
+                for(auto& attrib : primitiveData.attributes){
+                    const tinygltf::Accessor& accessor = m_model.accessors[attrib.second];
+                    AccessorData attribData(m_model, accessor);
+
+                    if(attrib.first.compare("POSITION") == 0){
+                        pos = *attribData.GetElement<glm::vec3>(i);
+                        if(!accessor.minValues.empty()){
+                            primMeshes.posMin = glm::vec3(accessor.minValues[0], accessor.minValues[1], accessor.minValues[2]);
+                        }
+                        else{
+                            primMeshes.posMin[0] = max(primMeshes.posMin[0],pos[0]);
+                            primMeshes.posMin[1] = max(primMeshes.posMin[1],pos[1]);
+                            primMeshes.posMin[2] = max(primMeshes.posMin[2],pos[2]);
+                        }
+                        if(!accessor.maxValues.empty()){
+                            primMeshes.posMax = glm::vec3(accessor.maxValues[0], accessor.maxValues[1], accessor.maxValues[2]);
+                        }
+                        else{
+                            primMeshes.posMax[0] = max(primMeshes.posMax[0],pos[0]);
+                            primMeshes.posMax[1] = max(primMeshes.posMax[1],pos[1]);
+                            primMeshes.posMax[2] = max(primMeshes.posMax[2],pos[2]);
+                        }
+
+                        pos = worldMatrix * glm::vec4(pos, 1);
+                    }
+                    else if(attrib.first.compare("NORMAL") == 0){
+                        normal = *attribData.GetElement<glm::vec3>(i);
+                        normal = transformIT * glm::vec4(normal, 0);
+                    }
+                    else if(attrib.first.compare("TEXCOORD_0") == 0){
+                        textureCoordinate = *attribData.GetElement<glm::vec2>(i);
+                    }
+
+                }
+                primMeshes.mVertices.push_back({pos, normal, textureCoordinate, matId, tangent});
+            }
+            createTangents(primMeshes);
+
+            const tinygltf::Material& material = m_model.materials[primitiveData.material];
+
+            if(!checkMat.count(matId)){
+                checkMat.insert(matId);
+                importMaterial(gltfMats, material, m_model);
+            }
+            primMeshes.matrix = worldMatrix;
+            meshes.push_back(primMeshes);
+
+
+        }
+
+    }
+}
+
+
+
+
+AccessorData::AccessorData(const tinygltf::Model& model, const tinygltf::Accessor& accessor) 
+    : accessor(accessor)
+{
+    const tinygltf::BufferView& bufferView = model.bufferViews[accessor.bufferView];
+    const tinygltf::Buffer& buffer =  model.buffers[bufferView.buffer];
+    bufferByte = &buffer.data[bufferView.byteOffset + accessor.byteOffset];
+    nbComponents = DataTypeSize();
+    totalSize = accessor.count * nbComponents;
+    emptySpace = bufferView.byteStride == 0? 0 : bufferView.byteStride - nbComponents;
+    nElements = accessor.count;
+}
+
+size_t AccessorData::GetNbComponents() const
+{
+    return nbComponents;
+}
+
+size_t AccessorData::DataTypeSize()
+{
+    uint32_t size = 0;
+
+    switch(accessor.componentType){
+        case TINYGLTF_COMPONENT_TYPE_BYTE:
+        case TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE:
+            size = 1;
+            break;
+        case TINYGLTF_COMPONENT_TYPE_SHORT: 
+        case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT:
+            size = 2;
+            break;
+        case TINYGLTF_COMPONENT_TYPE_FLOAT:
+        case TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT:
+            size = 4;
+            break;
+    }
+
+    switch (accessor.type){
+        case TINYGLTF_TYPE_VEC2:
+            return 2 * size;
+            break;
+        case TINYGLTF_TYPE_VEC3:
+            return 3 * size;
+            break;
+        case TINYGLTF_TYPE_VEC4:
+            return 4 * size;
+            break;
+        case TINYGLTF_TYPE_MAT2:
+            return 4 * size;
+            break;
+        case TINYGLTF_TYPE_MAT3:
+            return 9 * size;
+            break;
+        case TINYGLTF_TYPE_MAT4:
+            return 16 * size;
+            break;
+        case TINYGLTF_TYPE_SCALAR:
+            return size;
+            break;
+    }
+    return 0;
 }
 
 }

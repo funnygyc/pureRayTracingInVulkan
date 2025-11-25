@@ -60,6 +60,26 @@ namespace
 
 }
 
+void SetCamera(const Assets::Dimensions &sceneDimension, SceneList::CameraInitialSate& camera, bool fix, float aspect)
+{
+	// const glm::vec3 boxHalfSize = (sceneDimension.Max - sceneDimension.Min) * 0.5f;
+	// const glm::vec3 boxCenter = sceneDimension.Min + boxHalfSize * 0.5f;
+	
+	// TODO: better camera placement
+	glm::vec3 eye{1.0f, 1.0f, 1.0f};
+	glm::vec3 up{1.0f, 0.0f, 0.0f};
+	glm::vec3 center{0.0f, 0.0f, 0.0f};
+	camera.FieldOfView = 45.0f;
+	camera.Aperture = 0.0f;
+	camera.FocusDistance = 2.0f;
+	camera.GammaCorrection = false;
+	camera.HasSky = true;
+	camera.ModelView = lookAt(eye, center, up);
+	// TODO: camera whether to fix or not
+	camera.ControlSpeed = 5.0f;
+
+}
+
 const std::vector<std::pair<std::string, std::function<SceneAssets (SceneList::CameraInitialSate&)>>> SceneList::AllScenes =
 {
 	{"Cube And Spheres", CubeAndSpheres},
@@ -68,6 +88,7 @@ const std::vector<std::pair<std::string, std::function<SceneAssets (SceneList::C
 	{"Lucy In One Weekend", LucyInOneWeekend},
 	{"Cornell Box", CornellBox},
 	{"Cornell Box & Lucy", CornellBoxLucy},
+	{"Gltf Test", GltfTest},
 };
 
 SceneAssets SceneList::CubeAndSpheres(CameraInitialSate& camera)
@@ -92,7 +113,7 @@ SceneAssets SceneList::CubeAndSpheres(CameraInitialSate& camera)
 
 	textures.push_back(Texture::LoadTexture("../assets/textures/land_ocean_ice_cloud_2048.png", Vulkan::SamplerConfig()));
 
-	return std::forward_as_tuple(std::move(models), std::move(textures));
+	return std::forward_as_tuple(std::move(models), std::move(textures), std::vector<Assets::GltfMaterial>());
 }
 
 SceneAssets SceneList::RayTracingInOneWeekend(CameraInitialSate& camera)
@@ -120,7 +141,7 @@ SceneAssets SceneList::RayTracingInOneWeekend(CameraInitialSate& camera)
 	models.push_back(Model::CreateSphere(vec3(-4, 1, 0), 1.0f, Material::Lambertian(vec3(0.4f, 0.2f, 0.1f)), isProc));
 	models.push_back(Model::CreateSphere(vec3(4, 1, 0), 1.0f, Material::Metallic(vec3(0.7f, 0.6f, 0.5f), 0.0f), isProc));
 
-	return std::forward_as_tuple(std::move(models), std::vector<Texture>());
+	return std::forward_as_tuple(std::move(models), std::vector<Texture>(), std::vector<Assets::GltfMaterial>());
 }
 
 SceneAssets SceneList::PlanetsInOneWeekend(CameraInitialSate& camera)
@@ -153,7 +174,7 @@ SceneAssets SceneList::PlanetsInOneWeekend(CameraInitialSate& camera)
 	textures.push_back(Texture::LoadTexture("../assets/textures/2k_moon.jpg", Vulkan::SamplerConfig()));
 	textures.push_back(Texture::LoadTexture("../assets/textures/land_ocean_ice_cloud_2048.png", Vulkan::SamplerConfig()));
 
-	return std::forward_as_tuple(std::move(models), std::move(textures));
+	return std::forward_as_tuple(std::move(models), std::move(textures), std::vector<Assets::GltfMaterial>());
 }
 
 SceneAssets SceneList::LucyInOneWeekend(CameraInitialSate& camera)
@@ -213,7 +234,7 @@ SceneAssets SceneList::LucyInOneWeekend(CameraInitialSate& camera)
 	models.push_back(std::move(lucy1));
 	models.push_back(std::move(lucy2));
 
-	return std::forward_as_tuple(std::move(models), std::vector<Texture>());
+	return std::forward_as_tuple(std::move(models), std::vector<Texture>(), std::vector<Assets::GltfMaterial>());
 }
 
 SceneAssets SceneList::CornellBox(CameraInitialSate& camera)
@@ -240,7 +261,7 @@ SceneAssets SceneList::CornellBox(CameraInitialSate& camera)
 	models.push_back(box0);
 	models.push_back(box1);
 
-	return std::make_tuple(std::move(models), std::vector<Texture>());
+	return std::make_tuple(std::move(models), std::vector<Texture>(), std::vector<Assets::GltfMaterial>());
 }
 
 SceneAssets SceneList::CornellBoxLucy(CameraInitialSate& camera)
@@ -269,5 +290,28 @@ SceneAssets SceneList::CornellBoxLucy(CameraInitialSate& camera)
 	models.push_back(sphere);
 	models.push_back(lucy0);
 
-	return std::forward_as_tuple(std::move(models), std::vector<Texture>());
+	return std::forward_as_tuple(std::move(models), std::vector<Texture>(), std::vector<Assets::GltfMaterial>());
+}
+
+SceneAssets SceneList::GltfTest(CameraInitialSate& camera)
+{
+	std::vector<Texture> textures;
+	Assets::Dimensions sceneDimension;
+	// transform glTF model to fit RayTracingInVulkan model
+	std::string filename = "../assets/models/DamagedHelmet/glTF/DamagedHelmet.gltf";
+	auto [model, rst, tex, gltfMaterials] = Model::LoadGltfScene(filename, sceneDimension);
+	// Set camera
+	SetCamera(sceneDimension, camera, true, 16.0f / 9.0f);
+	// Load textures
+	for(uint16_t i = 0; i < tex.size(); i++){
+		Vulkan::SamplerConfig samplerConfig;
+		samplerConfig.MagFilter = tex[i].textureSampler.magFilter;
+		samplerConfig.MinFilter = tex[i].textureSampler.minFilter;
+		samplerConfig.AddressModeU = tex[i].textureSampler.addressModeU;
+		samplerConfig.AddressModeV = tex[i].textureSampler.addressModeV;
+		samplerConfig.AddressModeW = tex[i].textureSampler.addressModeW;
+		textures.push_back(Texture::LoadTexture("../assets/models/DamagedHelmet/glTF/" + tex[i].textureImage, samplerConfig));
+	}
+
+	return std::forward_as_tuple(std::move(model), std::move(textures), std::move(gltfMaterials));
 }

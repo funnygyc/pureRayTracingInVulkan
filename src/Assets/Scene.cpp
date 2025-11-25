@@ -12,9 +12,10 @@
 
 namespace Assets {
 
-Scene::Scene(Vulkan::CommandPool& commandPool, std::vector<Model>&& models, std::vector<Texture>&& textures) :
+Scene::Scene(Vulkan::CommandPool& commandPool, std::vector<Model>&& models, std::vector<Texture>&& textures, std::vector<Assets::GltfMaterial>&& gltfMaterials) :
 	models_(std::move(models)),
-	textures_(std::move(textures))
+	textures_(std::move(textures)),
+	gltfMaterials_(std::move(gltfMaterials))
 {
 	// Concatenate all the models
 	std::vector<Vertex> vertices;
@@ -23,6 +24,7 @@ Scene::Scene(Vulkan::CommandPool& commandPool, std::vector<Model>&& models, std:
 	std::vector<glm::vec4> procedurals;
 	std::vector<VkAabbPositionsKHR> aabbs;
 	std::vector<glm::uvec2> offsets;
+	std::vector<GltfShadeMaterial> shadeMaterials;
 
 	for (const auto& model : models_)
 	{
@@ -38,10 +40,13 @@ Scene::Scene(Vulkan::CommandPool& commandPool, std::vector<Model>&& models, std:
 		indices.insert(indices.end(), model.Indices().begin(), model.Indices().end());
 		materials.insert(materials.end(), model.Materials().begin(), model.Materials().end());
 
-		// Adjust the material id.
-		for (size_t i = vertexOffset; i != vertices.size(); ++i)
-		{
-			vertices[i].MaterialIndex += materialOffset;
+		// if there are no gltfMaterials, material use obj formats
+		if(gltfMaterials_.size() == 0){
+			// Adjust the material id.
+			for (size_t i = vertexOffset; i != vertices.size(); ++i)
+			{
+				vertices[i].MaterialIndex += materialOffset;
+			}
 		}
 
 		// Add optional procedurals.
@@ -81,6 +86,27 @@ Scene::Scene(Vulkan::CommandPool& commandPool, std::vector<Model>&& models, std:
 	   textureImageViewHandles_[i] = textureImages_[i]->ImageView().Handle();
 	   textureSamplerHandles_[i] = textureImages_[i]->Sampler().Handle();
 	}
+
+	// create gltf material buffer if there are gltf materials
+	if(gltfMaterials_.size() > 0){
+		shadeMaterials.reserve(gltfMaterials_.size());
+		for(const auto& m : gltfMaterials_){
+		    GltfShadeMaterial smat{};
+			smat.pbrBaseColorFactor           = m.baseColorFactor;
+			smat.pbrBaseColorTexture          = m.baseColorTexture;
+			smat.pbrMetallicFactor            = m.metallicFactor;
+			smat.pbrRoughnessFactor           = m.roughnessFactor;
+			smat.pbrMetallicRoughnessTexture  = m.metallicRoughnessTexture;
+			smat.emissiveTexture              = m.emissiveTexture;
+			smat.emissiveFactor               = m.emissiveFactor;
+			smat.doubleSided                  = m.doubleSided;
+			smat.normalTexture                = m.normalTexture;
+			smat.normalTextureScale           = m.normalTextureScale;
+
+			shadeMaterials.emplace_back(smat);
+		}
+		Vulkan::BufferUtil::CreateDeviceBuffer(commandPool, "GltfMaterials", flags, shadeMaterials, shadeMaterialBuffer_, shadeMaterialBufferMemory_);
+	}
 }
 
 Scene::~Scene()
@@ -100,6 +126,8 @@ Scene::~Scene()
 	indexBufferMemory_.reset(); // release memory after bound buffer has been destroyed
 	vertexBuffer_.reset();
 	vertexBufferMemory_.reset(); // release memory after bound buffer has been destroyed
+	shadeMaterialBuffer_.reset();
+	shadeMaterialBufferMemory_.reset(); // release memory after bound buffer has been destroyed
 }
 
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Material.hpp"
 #include "Vulkan/Vulkan.hpp"
 #include <memory>
 #include <vector>
@@ -27,7 +28,7 @@ namespace Assets
 		Scene& operator = (const Scene&) = delete;
 		Scene& operator = (Scene&&) = delete;
 
-		Scene(Vulkan::CommandPool& commandPool, std::vector<Model>&& models, std::vector<Texture>&& textures);
+		Scene(Vulkan::CommandPool& commandPool, std::vector<Model>&& models, std::vector<Texture>&& textures, std::vector<Assets::GltfMaterial>&& gltfMaterials);
 		~Scene();
 
 		const std::vector<Model>& Models() const { return models_; }
@@ -39,6 +40,7 @@ namespace Assets
 		const Vulkan::Buffer& OffsetsBuffer() const { return *offsetBuffer_; }
 		const Vulkan::Buffer& AabbBuffer() const { return *aabbBuffer_; }
 		const Vulkan::Buffer& ProceduralBuffer() const { return *proceduralBuffer_; }
+		const Vulkan::Buffer& ShadeMaterialBuffer() const { return *shadeMaterialBuffer_; }
 		const std::vector<VkImageView> TextureImageViews() const { return textureImageViewHandles_; }
 		const std::vector<VkSampler> TextureSamplers() const { return textureSamplerHandles_; }
 
@@ -46,6 +48,7 @@ namespace Assets
 
 		const std::vector<Model> models_;
 		const std::vector<Texture> textures_;
+		const std::vector<Assets::GltfMaterial> gltfMaterials_;
 
 		std::unique_ptr<Vulkan::Buffer> vertexBuffer_;
 		std::unique_ptr<Vulkan::DeviceMemory> vertexBufferMemory_;
@@ -64,6 +67,9 @@ namespace Assets
 
 		std::unique_ptr<Vulkan::Buffer> proceduralBuffer_;
 		std::unique_ptr<Vulkan::DeviceMemory> proceduralBufferMemory_;
+
+		std::unique_ptr<Vulkan::Buffer> shadeMaterialBuffer_;
+		std::unique_ptr<Vulkan::DeviceMemory> shadeMaterialBufferMemory_;
 
 		std::vector<std::unique_ptr<TextureImage>> textureImages_;
 		std::vector<VkImageView> textureImageViewHandles_;

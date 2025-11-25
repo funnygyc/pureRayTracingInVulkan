@@ -59,3 +59,29 @@ vec3 RandomInUnitSphere(inout uint seed)
 		}
 	}
 }
+
+
+//-----------------------------------------------------------------------
+// https://www.pcg-random.org/
+//-----------------------------------------------------------------------
+uint pcg(inout uint state)
+{
+  uint prev = state * 747796405u + 2891336453u;
+  uint word = ((prev >> ((prev >> 28u) + 4u)) ^ prev) * 277803737u;
+  state     = prev;
+  return (word >> 22u) ^ word;
+}
+
+//-----------------------------------------------------------------------
+// Generate a random float in [0, 1) given the previous RNG state
+//-----------------------------------------------------------------------
+float rand(inout uint seed)
+{
+  uint r = pcg(seed);
+  return uintBitsToFloat(0x3f800000 | (r >> 9)) - 1.0f;
+}
+
+vec2 rand2(inout uint prev)
+{
+  return vec2(rand(prev), rand(prev));
+}

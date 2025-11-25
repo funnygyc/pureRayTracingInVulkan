@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Vulkan/Sampler.hpp"
+#include "../Vulkan/Sampler.hpp"
 #include <memory>
 #include <string>
 

@@ -133,6 +133,10 @@ set(src_files
 	UserSettings.hpp
 )
 
+set (thirdparty_files
+	3rdparty/tinygltf_impl.cpp
+)
+
 source_group("Assets" FILES ${src_files_assets})
 source_group("Utilities" FILES ${src_files_utilities})
 source_group("Vulkan" FILES ${src_files_vulkan})
@@ -145,6 +149,7 @@ add_executable(${exe_name}
 	${src_files_vulkan} 
 	${src_files_vulkan_raytracing} 
 	${src_files}
+	${thirdparty_files}
 )
 
 if (UNIX)
@@ -155,6 +160,11 @@ endif()
 
 add_dependencies(${exe_name} Assets)
 set_target_properties(${exe_name} PROPERTIES DEBUG_POSTFIX ${CMAKE_DEBUG_POSTFIX})
-target_include_directories(${exe_name} PRIVATE . ${STB_INCLUDE_DIRS} ${Vulkan_INCLUDE_DIRS})
+find_path(TINYGLTF_INCLUDE_DIRS "tiny_gltf.h")
+
+target_include_directories(${exe_name} PRIVATE . ${STB_INCLUDE_DIRS} ${Vulkan_INCLUDE_DIRS} ${TINYGLTF_INCLUDE_DIRS})
 target_link_directories(${exe_name} PRIVATE ${Vulkan_LIBRARY})
 target_link_libraries(${exe_name} PRIVATE Boost::boost Boost::exception Boost::program_options glfw glm::glm imgui::imgui tinyobjloader::tinyobjloader ${Vulkan_LIBRARIES} ${extra_libs})
+
+# find_path(TINYGLTF_INCLUDE_DIRS "tiny_gltf.h")
+# target_include_directories(${exe_name} PRIVATE ${TINYGLTF_INCLUDE_DIRS})
