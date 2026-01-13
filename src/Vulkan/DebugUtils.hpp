@@ -40,16 +40,16 @@ namespace Vulkan
 		template <typename T>
 		void SetObjectName(const T& object, const char* name, VkObjectType type) const
 		{
-#ifndef NDEBUG
-			VkDebugUtilsObjectNameInfoEXT info = {};
-			info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
-			info.pNext = nullptr;
-			info.objectHandle = reinterpret_cast<const uint64_t&>(object);
-			info.objectType = type;
-			info.pObjectName = name;
+// #ifndef NDEBUG
+// 			VkDebugUtilsObjectNameInfoEXT info = {};
+// 			info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;
+// 			info.pNext = nullptr;
+// 			info.objectHandle = reinterpret_cast<const uint64_t&>(object);
+// 			info.objectType = type;
+// 			info.pObjectName = name;
 			
-			Check(vkSetDebugUtilsObjectNameEXT_(device_, &info), "set object name");
-#endif
+// 			Check(vkSetDebugUtilsObjectNameEXT_(device_, &info), "set object name");
+// #endif
 		}
 
 		const PFN_vkSetDebugUtilsObjectNameEXT vkSetDebugUtilsObjectNameEXT_;
