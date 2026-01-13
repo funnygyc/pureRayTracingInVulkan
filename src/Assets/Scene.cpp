@@ -98,10 +98,13 @@ Scene::Scene(Vulkan::CommandPool& commandPool, std::vector<Model>&& models, std:
 			smat.pbrRoughnessFactor           = m.roughnessFactor;
 			smat.pbrMetallicRoughnessTexture  = m.metallicRoughnessTexture;
 			smat.emissiveTexture              = m.emissiveTexture;
-			smat.emissiveFactor               = m.emissiveFactor;
+			smat.emissiveFactor               = glm::vec4(m.emissiveFactor, 0.0f);
 			smat.doubleSided                  = m.doubleSided;
 			smat.normalTexture                = m.normalTexture;
 			smat.normalTextureScale           = m.normalTextureScale;
+			smat.ior                           = m.ior;
+			smat.occlusionTexture             = m.occlusionTexture;
+			smat.occlusionTextureStrength     = m.occlusionTextureStrength;
 
 			shadeMaterials.emplace_back(smat);
 		}

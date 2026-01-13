@@ -10,7 +10,7 @@ struct Vertex
 
 Vertex UnpackVertex(uint index)
 {
-	const uint vertexSize = 9;
+	const uint vertexSize = 12;
 	const uint offset = index * vertexSize;
 	
 	Vertex v;

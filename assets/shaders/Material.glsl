@@ -42,7 +42,7 @@ struct GltfShadeMaterial
   int emissiveTexture;
   int _pad0;
   // 10
-  vec3 emissiveFactor;
+  vec4 emissiveFactor;
 //   int  alphaMode;
   // 14
 //   float alphaCutoff;
@@ -62,10 +62,10 @@ struct GltfShadeMaterial
 
   float ior;
   // 26
-  vec3  anisotropyDirection;
+  vec4  anisotropyDirection;
   float anisotropy;
   // 30
-  vec3  attenuationColor;
+  vec4  attenuationColor;
   float thicknessFactor;  // 34
   int   thicknessTexture;
   float attenuationDistance;
@@ -76,6 +76,8 @@ struct GltfShadeMaterial
   int  clearcoatTexture;
   int  clearcoatRoughnessTexture;
   uint sheen;
+  int  occlusionTexture;
+  float occlusionTextureStrength;
   int  _pad1;
   // 42
 };

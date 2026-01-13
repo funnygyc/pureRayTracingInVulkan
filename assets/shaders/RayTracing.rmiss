@@ -6,7 +6,7 @@
 
 layout(binding = 3) readonly uniform UniformBufferObjectStruct { UniformBufferObject Camera; };
 
-// layout(location = 0) rayPayloadInEXT RayPayload Ray;
+layout(location = 0) rayPayloadInEXT RayPayload Ray;
 
 void main()
 {

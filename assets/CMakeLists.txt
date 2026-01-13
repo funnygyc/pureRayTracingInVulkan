@@ -22,7 +22,7 @@ foreach(shader ${shader_files})
             OUTPUT ${output_file}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${output_dir}
             COMMAND ${Vulkan_GLSLANG_VALIDATOR} --target-env vulkan1.2 -V ${full_path} -o ${output_file}
-            DEPENDS ${full_path}
+            DEPENDS ${full_path} ${shader_extra_files}
         )
 endforeach()
 
@@ -56,6 +56,12 @@ endmacro()
 copy_assets(font_files fonts copied_fonts)
 copy_assets(model_files models copied_models)
 copy_assets(texture_files textures copied_textures)
+
+add_custom_target(
+	AssetsCopy
+	COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_BINARY_DIR}/assets
+	COMMENT "Copy assets to build directory"
+)
 	
 source_group("Fonts" FILES ${font_files})
 source_group("Models" FILES ${model_files})
@@ -66,3 +72,5 @@ add_custom_target(
 	Assets 
 	DEPENDS ${copied_fonts} ${copied_models} ${compiled_shaders} ${copied_textures} 
 	SOURCES ${font_files} ${model_files} ${shader_files} ${shader_extra_files} ${texture_files})
+
+add_dependencies(Assets AssetsCopy)

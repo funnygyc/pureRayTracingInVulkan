@@ -35,4 +35,5 @@ git checkout 2024.12.16
 	glm:${vcpkg_arch}-linux \
 	imgui[core,freetype,glfw-binding,vulkan-binding]:${vcpkg_arch}-linux \
 	stb:${vcpkg_arch}-linux \
+	tinygltf:${vcpkg_arch}-linux \
 	tinyobjloader:${vcpkg_arch}-linux

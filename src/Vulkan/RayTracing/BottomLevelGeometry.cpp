@@ -12,6 +12,8 @@ void BottomLevelGeometry::AddGeometryTriangles(
 	const uint32_t indexOffset, const uint32_t indexCount,
 	const bool isOpaque)
 {
+	const uint32_t baseVertex = vertexOffset / sizeof(Assets::Vertex);
+
 	VkAccelerationStructureGeometryKHR geometry = {};
 	geometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
 	geometry.pNext = nullptr;
@@ -20,7 +22,7 @@ void BottomLevelGeometry::AddGeometryTriangles(
 	geometry.geometry.triangles.pNext = nullptr;
 	geometry.geometry.triangles.vertexData.deviceAddress = scene.VertexBuffer().GetDeviceAddress();
 	geometry.geometry.triangles.vertexStride = sizeof(Assets::Vertex);
-	geometry.geometry.triangles.maxVertex = vertexCount;
+	geometry.geometry.triangles.maxVertex = baseVertex + vertexCount - 1;
 	geometry.geometry.triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
 	geometry.geometry.triangles.indexData.deviceAddress = scene.IndexBuffer().GetDeviceAddress();
 	geometry.geometry.triangles.indexType = VK_INDEX_TYPE_UINT32;
@@ -28,7 +30,7 @@ void BottomLevelGeometry::AddGeometryTriangles(
 	geometry.flags = isOpaque ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0;
 
 	VkAccelerationStructureBuildRangeInfoKHR buildOffsetInfo = {};
-	buildOffsetInfo.firstVertex = vertexOffset / sizeof(Assets::Vertex);
+	buildOffsetInfo.firstVertex = baseVertex;
 	buildOffsetInfo.primitiveOffset = indexOffset;
 	buildOffsetInfo.primitiveCount = indexCount / 3;
 	buildOffsetInfo.transformOffset = 0;

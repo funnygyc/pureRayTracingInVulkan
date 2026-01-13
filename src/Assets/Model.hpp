@@ -99,7 +99,7 @@ namespace Assets
 		static void LoadGltfModel(std::string filename, std::vector<Gltf::Mesh> &meshes, std::vector<Gltf::Texture> &texs, std::vector<GltfMaterial> &gltfMats);
 		static void processNode(const tinygltf::Model &tmodel, int nodeIdx, const glm::mat4& parentMatrix, std::map<int,glm::mat4>&meshmatrix);
 		static void importRST(Gltf::Mesh& primMeshes, const tinygltf::Node& node);
-		static void importMaterial(std::vector<GltfMaterial> &gltfMats, const tinygltf::Material &material, const tinygltf::Model &data);
+		static void importMaterial(std::vector<GltfMaterial> &gltfMats, int materialIndex, const tinygltf::Material &material, const tinygltf::Model &data);
 
 		Model& operator = (const Model&) = delete;
 		Model& operator = (Model&&) = delete;

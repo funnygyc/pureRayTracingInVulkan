@@ -19,7 +19,7 @@ hitAttributeEXT vec2 HitAttributes;
 //rayPayloadInEXT RayPayload Ray;
 
 // layout(location = 0) rayPayloadInEXT mat4x4 raymat;
-layout(location = 0) rayPayloadEXT RayPayload Ray;
+layout(location = 0) rayPayloadInEXT RayPayload Ray;
 
 
 

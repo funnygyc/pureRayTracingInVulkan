@@ -106,9 +106,10 @@ ShadeState GetShadeState(in RayPayload Ray)
   vec3 nrm1         = v1.Normal;
   vec3 nrm2         = v2.Normal;
   vec3 normal       = normalize(nrm0 * bary.x + nrm1 * bary.y + nrm2 * bary.z);
-  vec3 world_normal = normalize(vec3(normal * Ray.worldToObject));
+  const mat3 normalMatrix = transpose(mat3(Ray.worldToObject));
+  vec3 world_normal = normalize(normalMatrix * normal);
   vec3 geom_normal  = normalize(cross(pos1 - pos0, pos2 - pos0));
-  vec3 wgeom_normal = normalize(vec3(geom_normal * Ray.worldToObject));
+  vec3 wgeom_normal = normalize(normalMatrix * geom_normal);
 
   // Tangent and Binormal
   float h0 = (floatBitsToInt(v0.TexCoord.y) & 1) == 1 ? 1.0f : -1.0f;  // Handiness stored in the less
@@ -120,9 +121,11 @@ ShadeState GetShadeState(in RayPayload Ray)
   const vec4 tng2     = vec4(v2.Tangent, h2);
   vec3       tangent  = (tng0.xyz * bary.x + tng1.xyz * bary.y + tng2.xyz * bary.z);
   tangent.xyz         = normalize(tangent.xyz);
-  vec3 world_tangent  = normalize(vec3(mat4(Ray.objectToWorld) * vec4(tangent.xyz, 0)));
+  const mat3 objectToWorld3 = mat3(Ray.objectToWorld);
+  vec3 world_tangent  = normalize(objectToWorld3 * tangent.xyz);
   world_tangent       = normalize(world_tangent - dot(world_tangent, world_normal) * world_normal);
-  vec3 world_binormal = cross(world_normal, world_tangent) * tng0.w;
+  const float handedness = (h0 * bary.x + h1 * bary.y + h2 * bary.z) < 0.0f ? -1.0f : 1.0f;
+  vec3 world_binormal = cross(world_normal, world_tangent) * handedness;
 
   // TexCoord
 
@@ -130,7 +133,10 @@ ShadeState GetShadeState(in RayPayload Ray)
   //const vec2 uv1       = decode_texture(attr1.texcoord);
   //const vec2 uv2       = decode_texture(attr2.texcoord);
   //const vec2 texcoord0 = uv0 * bary.x + uv1 * bary.y + uv2 * bary.z;
-  const vec2 texcoord0 = Mix(v0.TexCoord, v1.TexCoord, v2.TexCoord, bary);
+  const vec2 uv0       = decode_texture(v0.TexCoord);
+  const vec2 uv1       = decode_texture(v1.TexCoord);
+  const vec2 uv2       = decode_texture(v2.TexCoord);
+  const vec2 texcoord0 = Mix(uv0, uv1, uv2, bary);
 
   // Colors
   //const vec4 col0  = unpackUnorm4x8(attr0.color);  // RGBA in uint to 4 x float

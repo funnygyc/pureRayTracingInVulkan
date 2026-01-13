@@ -13,6 +13,7 @@
 
 #include <tiny_obj_loader.h>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <unordered_map>
@@ -369,7 +370,8 @@ VkFilter getVkFilterMode(int32_t filterMode){
         case 9987:
             return VK_FILTER_LINEAR;  // LINEAR_MIPMAP_LINEAR
         default:
-			return VK_FILTER_NEAREST;  
+			// glTF defaults (when unspecified): LINEAR / LINEAR_MIPMAP_LINEAR.
+			return VK_FILTER_LINEAR;
     }
 }
 
@@ -609,15 +611,23 @@ void createTangents(Gltf::Mesh& resultMesh)
             }
         }
 
-        // // Calculate handedness
-        // float handedness = (glm::dot(glm::cross(n, t), b) <= 0.0F) ? 1.0F : -1.0F;
-        // m_tangents.emplace_back(otangent.x, otangent.y, otangent.z, handedness);
+        // Calculate handedness (glTF tangent space expects +1 for a right-handed TBN basis).
+        // If cross(N, T) points opposite to B, the basis is left-handed and we store -1.
+        const float handedness = (glm::dot(glm::cross(n, otangent), b) < 0.0F) ? -1.0F : 1.0F;
         resultMesh.mVertices[a].Tangent = glm::vec3(otangent.x, otangent.y, otangent.z);
+        {
+            auto& uv = resultMesh.mVertices[a].TexCoord;
+            uint32_t bits = 0;
+            static_assert(sizeof(bits) == sizeof(uv.y), "float size mismatch");
+            std::memcpy(&bits, &uv.y, sizeof(bits));
+            bits = (bits & ~1u) | (handedness > 0.0F ? 1u : 0u);
+            std::memcpy(&uv.y, &bits, sizeof(bits));
+        }
     }
 }
 
 
-void Model::importMaterial(std::vector<GltfMaterial> &gltfMats, const tinygltf::Material &material, const tinygltf::Model &data){
+void Model::importMaterial(std::vector<GltfMaterial> &gltfMats, int materialIndex, const tinygltf::Material &material, const tinygltf::Model &data){
 
     GltfMaterial gmat;
     // gmat.tmaterial = &tmat;  // Reference
@@ -645,13 +655,29 @@ void Model::importMaterial(std::vector<GltfMaterial> &gltfMats, const tinygltf::
         gmat.baseColorTexture = data.textures[tpbr.baseColorTexture.index].source;
     }
     gmat.metallicFactor           = static_cast<float>(tpbr.metallicFactor);
-    gmat.metallicRoughnessTexture = tpbr.metallicRoughnessTexture.index;
+    if (tpbr.metallicRoughnessTexture.index < 0) {
+        gmat.metallicRoughnessTexture = -1;
+    } else {
+        gmat.metallicRoughnessTexture = data.textures[tpbr.metallicRoughnessTexture.index].source;
+    }
     gmat.roughnessFactor          = static_cast<float>(tpbr.roughnessFactor);
     
     
     // gmat.emissiveTexture          = tmat.emissiveTexture.index;
-    gmat.normalTexture            = material.normalTexture.index;
+    if (material.normalTexture.index < 0) {
+        gmat.normalTexture = -1;
+    } else {
+        gmat.normalTexture = data.textures[material.normalTexture.index].source;
+    }
     gmat.normalTextureScale       = static_cast<float>(material.normalTexture.scale);
+
+    // Occlusion
+    if (material.occlusionTexture.index < 0) {
+        gmat.occlusionTexture = -1;
+    } else {
+        gmat.occlusionTexture = data.textures[material.occlusionTexture.index].source;
+    }
+    gmat.occlusionTextureStrength = static_cast<float>(material.occlusionTexture.strength);
     // gmat.occlusionTexture         = tmat.occlusionTexture.index;
     // gmat.occlusionTextureStrength = static_cast<float>(tmat.occlusionTexture.strength);
 
@@ -678,15 +704,15 @@ void Model::importMaterial(std::vector<GltfMaterial> &gltfMats, const tinygltf::
     // gmat.emissiveStrength = tinygltf::utils::getEmissiveStrength(tmat);
     // gmat.emissiveFactor *= gmat.emissiveStrength.emissiveStrength;
 
-    // m_materials.emplace_back(gmat);
-    gltfMats.emplace_back(gmat);
+    if (materialIndex >= 0 && static_cast<size_t>(materialIndex) < gltfMats.size()) {
+        gltfMats[materialIndex] = gmat;
+    }
 
 }
 
 void Model::LoadGltfModel(std::string fileName, std::vector<Gltf::Mesh> &meshes, std::vector<Gltf::Texture> &texs, std::vector<GltfMaterial> &gltfMats)
 {
 	std::pair<std::vector<Gltf::Mesh>,std::vector<Gltf::Texture>> result;
-    std::set<int> checkMat;
     int matId;
     tinygltf::TinyGLTF m_gltfContext;
     tinygltf::Model m_model = {};
@@ -715,7 +741,8 @@ void Model::LoadGltfModel(std::string fileName, std::vector<Gltf::Mesh> &meshes,
     // LoadGltfRenderableNodes(scene);
     // scene->UpdateAABB();
 
-    gltfMats.reserve(m_model.materials.size());
+    gltfMats.clear();
+    gltfMats.resize(m_model.materials.size());
     //load texture 
     // auto fname = split(fileName)[0];
     // std::cout << " (textures at '" << fname << "') " << std::endl;
@@ -728,8 +755,9 @@ void Model::LoadGltfModel(std::string fileName, std::vector<Gltf::Mesh> &meshes,
     for(int i = 0; i < m_model.textures.size(); i++){
         Gltf::TextureSampler textureSampler;
         if(m_model.textures[i].sampler == -1){
-            textureSampler.magFilter = VK_FILTER_NEAREST;
-            textureSampler.minFilter = VK_FILTER_NEAREST;
+            // glTF defaults (when unspecified): LINEAR / LINEAR_MIPMAP_LINEAR.
+            textureSampler.magFilter = VK_FILTER_LINEAR;
+            textureSampler.minFilter = VK_FILTER_LINEAR;
             textureSampler.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
             textureSampler.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
             textureSampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
@@ -845,10 +873,7 @@ void Model::LoadGltfModel(std::string fileName, std::vector<Gltf::Mesh> &meshes,
 
             const tinygltf::Material& material = m_model.materials[primitiveData.material];
 
-            if(!checkMat.count(matId)){
-                checkMat.insert(matId);
-                importMaterial(gltfMats, material, m_model);
-            }
+            importMaterial(gltfMats, matId, material, m_model);
             primMeshes.matrix = worldMatrix;
             meshes.push_back(primMeshes);
 

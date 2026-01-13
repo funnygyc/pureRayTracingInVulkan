@@ -23,6 +23,7 @@ namespace Assets
 		const unsigned char* Pixels() const { return pixels_.get(); }
 		int Width() const { return width_; }
 		int Height() const { return height_; }
+		const Vulkan::SamplerConfig& SamplerConfig() const { return samplerConfig_; }
 
 	private:
 

@@ -52,6 +52,47 @@ layout(location = 0) rayPayloadEXT RayPayload Ray;
 //-----------------------------------------------------------------------
 //-----------------------------------------------------------------------
 // from pathtrace.glsl
+float WrapAbs(float x)
+{
+  x = abs(x);
+  return min(x, 1.0 - x);
+}
+
+vec3 EnvironmentColor(vec3 dir)
+{
+  dir = normalize(dir);
+
+  // Base sky gradient
+  const float t = clamp(0.5 * (dir.y + 1.0), 0.0, 1.0);
+  vec3 env = mix(vec3(0.03, 0.03, 0.04), vec3(0.45, 0.65, 1.0), t);
+
+  // Simple studio softboxes in lat-long space for nicer specular reflections.
+  const vec2 uv = GetSphericalUv(dir);
+
+  // Softbox #1
+  const vec2 b1Center = vec2(0.25, 0.18);
+  const vec2 b1Size = vec2(0.10, 0.05);
+  const float b1 =
+      smoothstep(b1Size.x, b1Size.x * 0.75, WrapAbs(uv.x - b1Center.x)) *
+      smoothstep(b1Size.y, b1Size.y * 0.75, abs(uv.y - b1Center.y));
+  env += vec3(6.0) * b1;
+
+  // Softbox #2
+  const vec2 b2Center = vec2(0.70, 0.22);
+  const vec2 b2Size = vec2(0.08, 0.04);
+  const float b2 =
+      smoothstep(b2Size.x, b2Size.x * 0.75, WrapAbs(uv.x - b2Center.x)) *
+      smoothstep(b2Size.y, b2Size.y * 0.75, abs(uv.y - b2Center.y));
+  env += vec3(3.5) * b2;
+
+  // Small bright sun.
+  const vec3 sunDir = normalize(vec3(0.2, 0.9, 0.1));
+  const float sun = pow(max(dot(dir, sunDir), 0.0), 4000.0);
+  env += vec3(25.0) * sun;
+
+  return env;
+}
+
 vec3 PathTrace(RayT r)
 {
   vec3 radiance   = vec3(0.0);
@@ -91,14 +132,20 @@ vec3 PathTrace(RayT r)
       // Done sampling return
       return radiance + (env * rtxState.hdrMultiplier * throughput);
 */
-		if(Camera.HasSky){
-      const float t = 0.5*(normalize(r.direction).y + 1);
-      const vec3 skycolor = mix(vec3(1.0),vec3(0.5,0.7,1.0),t);
-      return radiance + skycolor * throughput;
-    }
-    else{
-      return radiance + vec3(0);
-    }
+		if(Camera.HasSky)
+		{
+		  const vec3 env = EnvironmentColor(r.direction);
+
+		  // Optionally hide environment for primary rays (like many glTF viewers).
+		  if(Camera.HideEnvironment && depth == 0)
+		    return radiance;
+
+		  return radiance + env * throughput;
+		}
+		else
+		{
+		  return radiance;
+		}
 	}
 
 
@@ -111,19 +158,14 @@ vec3 PathTrace(RayT r)
     State state;
     state.position       = sstate.position;
     state.normal         = sstate.normal;
-    //state.tangent        = sstate.tangent_u[0];
-    //state.bitangent      = sstate.tangent_v[0];
+    state.tangent        = sstate.tangent_u[0];
+    state.bitangent      = sstate.tangent_v[0];
     state.texCoord       = sstate.text_coords[0];
     state.matID          = sstate.matIndex;
     state.isEmitter      = false;
     state.specularBounce = false;
     state.isSubsurface   = false;
     state.ffnormal       = dot(state.normal, r.direction) <= 0.0 ? state.normal : -state.normal;
-
-    // get tangent bitangent
-    vec3 upVector = abs(state.ffnormal.z) < 0.999 ? vec3(0,0,1) : vec3(1,0,0);
-    state.tangent = normalize(cross(upVector, state.ffnormal));
-    state.bitangent = cross(state.ffnormal, state.tangent);
 
     // Filling material structures
     GetMaterialsAndTextures(state, r);
@@ -229,8 +271,46 @@ vec3 PathTrace(RayT r)
 vec3 samplePixel(vec4 origin, vec4 direction, uint RandomSeed)
 {
 	RayT ray = RayT(origin.xyz, direction.xyz, RandomSeed);
-	vec3 radiance = PathTrace(ray);
-	return radiance;
+	if (Camera.ShowHeatmap)
+	{
+		ClosestHit(ray);
+
+		if (Ray.hitT == INFINITY)
+		{
+			// Debug view: make misses obvious (avoid sky gradient / accumulation confusion).
+			return vec3(1.0, 0.0, 1.0);
+		}
+
+		ShadeState sstate = GetShadeState(Ray);
+
+		State state;
+		state.position       = sstate.position;
+		state.normal         = sstate.normal;
+		state.tangent        = sstate.tangent_u[0];
+		state.bitangent      = sstate.tangent_v[0];
+		state.texCoord       = sstate.text_coords[0];
+		state.matID          = sstate.matIndex;
+		state.isEmitter      = false;
+		state.specularBounce = false;
+		state.isSubsurface   = false;
+		state.ffnormal       = dot(state.normal, ray.direction) <= 0.0 ? state.normal : -state.normal;
+
+		GetMaterialsAndTextures(state, ray);
+
+		// Debug view: show base color (albedo) after material/texture resolution.
+		return state.mat.albedo;
+	}
+
+	return PathTrace(ray);
+}
+
+vec3 LinearToSrgb(vec3 linear)
+{
+  linear = clamp(linear, 0.0, 1.0);
+  bvec3 cutoff = lessThanEqual(linear, vec3(0.0031308));
+  vec3 lower = linear * 12.92;
+  vec3 higher = 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055;
+  return mix(higher, lower, vec3(cutoff));
 }
 
 void main() 
@@ -266,8 +346,14 @@ void main()
 
 	pixelColor = accumulatedColor / Camera.TotalNumberOfSamples;
 
-	// Apply raytracing-in-one-weekend gamma correction.
-	pixelColor = sqrt(pixelColor);
+	if (!Camera.ShowHeatmap)
+	{
+		// Simple tone mapping to avoid clamping highlights to white in the 8-bit output image.
+		pixelColor = pixelColor / (pixelColor + vec3(1.0));
+	}
+
+	// Output is UNORM (no implicit sRGB conversion); convert to sRGB for display.
+	pixelColor = LinearToSrgb(max(pixelColor, vec3(0.0)));
 
 	//if (Camera.ShowHeatmap)
 	//{

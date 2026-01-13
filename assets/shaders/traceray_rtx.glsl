@@ -29,7 +29,7 @@
 //
 void ClosestHit(RayT r)
 {
-  uint rayFlags = gl_RayFlagsCullBackFacingTrianglesEXT;
+  uint rayFlags = 0;
   // prd.hitT      = INFINITY;
   Ray.hitT   = INFINITY;
   traceRayEXT(Scene,   // acceleration structure

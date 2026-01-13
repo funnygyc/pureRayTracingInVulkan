@@ -101,7 +101,9 @@ void GetMetallicRoughness(inout State state, in GltfShadeMaterial material)
 
   state.mat.albedo    = baseColor.xyz;
   state.mat.metallic  = metallic;
-  state.mat.roughness = perceptualRoughness;
+  // glTF stores perceptual roughness; microfacet alpha roughness is perceptual^2.
+  perceptualRoughness = clamp(perceptualRoughness, 0.0, 1.0);
+  state.mat.roughness = perceptualRoughness * perceptualRoughness;
   state.mat.f0        = f0;
   state.mat.alpha     = baseColor.a;
 }
@@ -118,6 +120,30 @@ const float c_MinReflectance = 0.04;
 void GetMaterialsAndTextures(inout State state, in RayT r)
 {
   GltfShadeMaterial material = gltfshadematerials[state.matID];
+
+  // Initialize everything we rely on to avoid undefined values.
+  state.mat.albedo             = vec3(1.0);
+  state.mat.specular           = 0.5;
+  state.mat.emission           = vec3(0.0);
+  state.mat.anisotropy         = 0.0;
+  state.mat.metallic           = 0.0;
+  state.mat.roughness          = 1.0;
+  state.mat.subsurface         = 0.0;
+  state.mat.specularTint       = 1.0;
+  state.mat.sheen              = 0.0;
+  state.mat.sheenTint          = vec3(0.0);
+  state.mat.clearcoat          = 0.0;
+  state.mat.clearcoatRoughness = 0.0;
+  state.mat.transmission       = 0.0;
+  state.mat.ior                = 1.5;
+  state.mat.attenuationColor   = vec3(1.0);
+  state.mat.attenuationDistance = 1.0;
+  state.mat.ax                 = 0.0;
+  state.mat.ay                 = 0.0;
+  state.mat.f0                 = vec3(0.04);
+  state.mat.alpha              = 1.0;
+  state.mat.unlit              = false;
+  state.mat.thinwalled         = true;
 
   state.mat.specular     = 0.5;
   state.mat.subsurface   = 0;
@@ -141,13 +167,22 @@ void GetMaterialsAndTextures(inout State state, in RayT r)
   }
 
   // Emissive term
-  state.mat.emission = material.emissiveFactor;
+  state.mat.emission = material.emissiveFactor.xyz;
   if(material.emissiveTexture > -1)
     state.mat.emission *=
         SRGBtoLINEAR(textureLod(TextureSamplers[nonuniformEXT(material.emissiveTexture)], state.texCoord, 0)).rgb;
 
   // Basic material
   GetMetallicRoughness(state, material);
+
+  // Occlusion (approximated as a multiplier on surface response; good enough for environment-only lighting).
+  float ao = 1.0;
+  if(material.occlusionTexture > -1)
+  {
+    ao = textureLod(TextureSamplers[nonuniformEXT(material.occlusionTexture)], state.texCoord, 0).r;
+    ao = mix(1.0, ao, clamp(material.occlusionTextureStrength, 0.0, 1.0));
+  }
+  state.mat.albedo *= ao;
 
   // Clamping roughness
   state.mat.roughness = max(state.mat.roughness, 0.001);

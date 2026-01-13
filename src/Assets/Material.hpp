@@ -59,50 +59,37 @@ namespace Assets
 
 	struct GltfShadeMaterial
 	{
-	// 0
-	glm::vec4 pbrBaseColorFactor;
-	// 4
-	int   pbrBaseColorTexture;
-	float pbrMetallicFactor;
-	float pbrRoughnessFactor;
-	int   pbrMetallicRoughnessTexture;
-	// 8
-	int emissiveTexture;
-	int _pad0;
-	// 10
-	glm::vec3 emissiveFactor;
-	// int  alphaMode;
-	// 14
-	// float alphaCutoff;
-	int   doubleSided;
-	int   normalTexture;
-	float normalTextureScale;
-	// // 18
-	// mat4 uvTransform;
-	// // 22
-	// int unlit;
-
-	// float transmissionFactor;
-	// int   transmissionTexture;
-
-	// float ior;
-	// // 26
-	// vec3  anisotropyDirection;
-	// float anisotropy;
-	// // 30
-	// vec3  attenuationColor;
-	// float thicknessFactor;  // 34
-	// int   thicknessTexture;
-	// float attenuationDistance;
-	// // --
-	// float clearcoatFactor;
-	// float clearcoatRoughness;
-	// // 38
-	// int  clearcoatTexture;
-	// int  clearcoatRoughnessTexture;
-	// uint sheen;
-	// int  _pad1;
-	// // 42
+	alignas(16) glm::vec4 pbrBaseColorFactor{1.f, 1.f, 1.f, 1.f};
+	int32_t   pbrBaseColorTexture{-1};
+	float     pbrMetallicFactor{1.f};
+	float     pbrRoughnessFactor{1.f};
+	int32_t   pbrMetallicRoughnessTexture{-1};
+	int32_t   emissiveTexture{-1};
+	int32_t   _pad0{0};
+	alignas(16) glm::vec4 emissiveFactor{0.f, 0.f, 0.f, 0.f};
+	int32_t   doubleSided{0};
+	int32_t   normalTexture{-1};
+	float     normalTextureScale{1.f};
+	int32_t   _pad1{0};
+	alignas(16) glm::mat4 uvTransform{1.0f};
+	int32_t   unlit{0};
+	float     transmissionFactor{0.f};
+	int32_t   transmissionTexture{-1};
+	float     ior{1.5f};
+	alignas(16) glm::vec4 anisotropyDirection{0.f, 0.f, 0.f, 0.f};
+	float     anisotropy{0.f};
+	alignas(16) glm::vec4 attenuationColor{1.f, 1.f, 1.f, 0.f};
+	float     thicknessFactor{0.f};
+	int32_t   thicknessTexture{-1};
+	float     attenuationDistance{0.f};
+	float     clearcoatFactor{0.f};
+	float     clearcoatRoughness{0.f};
+	int32_t   clearcoatTexture{-1};
+	int32_t   clearcoatRoughnessTexture{-1};
+	uint32_t  sheen{0};
+	int32_t   occlusionTexture{-1};
+	float     occlusionTextureStrength{1.f};
+	int32_t   _pad2{0};
 	};
 
 	// https://github.com/KhronosGroup/glTF/blob/master/specification/2.0/README.md#reference-material
@@ -123,8 +110,9 @@ namespace Assets
 
 	int   normalTexture{-1};
 	float normalTextureScale{1.f};
-	// int   occlusionTexture{-1};
-	// float occlusionTextureStrength{1};
+	float ior{1.5f};
+	int   occlusionTexture{-1};
+	float occlusionTextureStrength{1.f};
 
 	// // Extensions
 	// KHR_materials_specular          specular;

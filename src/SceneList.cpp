@@ -62,21 +62,21 @@ namespace
 
 void SetCamera(const Assets::Dimensions &sceneDimension, SceneList::CameraInitialSate& camera, bool fix, float aspect)
 {
-	// const glm::vec3 boxHalfSize = (sceneDimension.Max - sceneDimension.Min) * 0.5f;
-	// const glm::vec3 boxCenter = sceneDimension.Min + boxHalfSize * 0.5f;
-	
-	// TODO: better camera placement
-	glm::vec3 eye{1.0f, 1.0f, 1.0f};
-	glm::vec3 up{1.0f, 0.0f, 0.0f};
-	glm::vec3 center{0.0f, 0.0f, 0.0f};
+	const glm::vec3 center = sceneDimension.Center;
+	const float radius = (sceneDimension.Radius > 0.0f) ? sceneDimension.Radius : 1.0f;
+
+	// Simple framing for imported scenes.
+	const glm::vec3 eye = center + glm::vec3(radius * 2.0f, radius * 0.8f, radius * 2.0f);
+	const glm::vec3 up{0.0f, 1.0f, 0.0f};
+
 	camera.FieldOfView = 45.0f;
 	camera.Aperture = 0.0f;
-	camera.FocusDistance = 2.0f;
+	camera.FocusDistance = glm::length(eye - center);
 	camera.GammaCorrection = false;
 	camera.HasSky = true;
 	camera.ModelView = lookAt(eye, center, up);
 	// TODO: camera whether to fix or not
-	camera.ControlSpeed = 5.0f;
+	camera.ControlSpeed = radius * 2.0f;
 
 }
 
@@ -298,12 +298,39 @@ SceneAssets SceneList::GltfTest(CameraInitialSate& camera)
 	std::vector<Texture> textures;
 	Assets::Dimensions sceneDimension;
 	// transform glTF model to fit RayTracingInVulkan model
-	std::string filename = "../assets/models/DamagedHelmet/glTF/DamagedHelmet.gltf";
-	auto [model, rst, tex, gltfMaterials] = Model::LoadGltfScene(filename, sceneDimension);
+	const std::string filename = "../assets/models/DamagedHelmet/glTF/DamagedHelmet.gltf";
+	auto [models, rst, tex, gltfMaterials] = Model::LoadGltfScene(filename, sceneDimension);
+
+	// Duplicate the model to better visualize reflections.
+	// Note: we translate geometry (not instancing) to keep the raytracing setup unchanged.
+	if (!models.empty() && sceneDimension.Radius > 0.0f)
+	{
+		const float offset = sceneDimension.Radius * 2.2f;
+		const auto left = glm::translate(glm::mat4(1.0f), glm::vec3(-offset * 0.5f, 0.0f, 0.0f));
+		const auto right = glm::translate(glm::mat4(1.0f), glm::vec3(+offset * 0.5f, 0.0f, 0.0f));
+		const auto faceOther = glm::rotate(glm::mat4(1.0f), glm::radians(90.0f), glm::vec3(0, 1, 0));
+
+		auto models2 = models;
+
+		for (auto& m : models)
+			m.Transform(left * faceOther);
+
+		for (auto& m : models2)
+			m.Transform(right);
+
+		models.reserve(models.size() + models2.size());
+		for (auto& m : models2)
+			models.emplace_back(std::move(m));
+
+		sceneDimension.Radius += offset * 0.5f;
+	}
+
 	// Set camera
 	SetCamera(sceneDimension, camera, true, 16.0f / 9.0f);
+
 	// Load textures
-	for(uint16_t i = 0; i < tex.size(); i++){
+	for (uint16_t i = 0; i < tex.size(); i++)
+	{
 		Vulkan::SamplerConfig samplerConfig;
 		samplerConfig.MagFilter = tex[i].textureSampler.magFilter;
 		samplerConfig.MinFilter = tex[i].textureSampler.minFilter;
@@ -313,5 +340,5 @@ SceneAssets SceneList::GltfTest(CameraInitialSate& camera)
 		textures.push_back(Texture::LoadTexture("../assets/models/DamagedHelmet/glTF/" + tex[i].textureImage, samplerConfig));
 	}
 
-	return std::forward_as_tuple(std::move(model), std::move(textures), std::move(gltfMaterials));
+	return std::forward_as_tuple(std::move(models), std::move(textures), std::move(gltfMaterials));
 }

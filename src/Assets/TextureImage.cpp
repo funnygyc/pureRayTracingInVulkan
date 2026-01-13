@@ -26,7 +26,7 @@ TextureImage::TextureImage(Vulkan::CommandPool& commandPool, const Texture& text
 	image_.reset(new Vulkan::Image(device, VkExtent2D{ static_cast<uint32_t>(texture.Width()), static_cast<uint32_t>(texture.Height()) }, VK_FORMAT_R8G8B8A8_UNORM));
 	imageMemory_.reset(new Vulkan::DeviceMemory(image_->AllocateMemory(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)));
 	imageView_.reset(new Vulkan::ImageView(device, image_->Handle(), image_->Format(), VK_IMAGE_ASPECT_COLOR_BIT));
-	sampler_.reset(new Vulkan::Sampler(device, Vulkan::SamplerConfig()));
+	sampler_.reset(new Vulkan::Sampler(device, texture.SamplerConfig()));
 
 	// Transfer the data to device side.
 	image_->TransitionImageLayout(commandPool, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);

@@ -41,6 +41,8 @@ struct UserSettings final
 			IsRayTraced != prev.IsRayTraced ||
 			AccumulateRays != prev.AccumulateRays ||
 			NumberOfBounces != prev.NumberOfBounces ||
+			ShowHeatmap != prev.ShowHeatmap ||
+			HeatmapScale != prev.HeatmapScale ||
 			FieldOfView != prev.FieldOfView ||
 			Aperture != prev.Aperture ||
 			FocusDistance != prev.FocusDistance;
