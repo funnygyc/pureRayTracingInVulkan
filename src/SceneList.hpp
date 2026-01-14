@@ -37,6 +37,7 @@ public:
 	static SceneAssets CornellBox(CameraInitialSate& camera);
 	static SceneAssets CornellBoxLucy(CameraInitialSate& camera);
 	static SceneAssets GltfTest(CameraInitialSate& camera);
+	static SceneAssets GltfSponza(CameraInitialSate& camera);
 
 	static const std::vector<std::pair<std::string, std::function<SceneAssets (CameraInitialSate&)>>> AllScenes;
 };

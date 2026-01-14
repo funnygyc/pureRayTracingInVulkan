@@ -89,6 +89,7 @@ const std::vector<std::pair<std::string, std::function<SceneAssets (SceneList::C
 	{"Cornell Box", CornellBox},
 	{"Cornell Box & Lucy", CornellBoxLucy},
 	{"Gltf Test", GltfTest},
+	{"Gltf Sponza", GltfSponza},
 };
 
 SceneAssets SceneList::CubeAndSpheres(CameraInitialSate& camera)
@@ -338,6 +339,34 @@ SceneAssets SceneList::GltfTest(CameraInitialSate& camera)
 		samplerConfig.AddressModeV = tex[i].textureSampler.addressModeV;
 		samplerConfig.AddressModeW = tex[i].textureSampler.addressModeW;
 		textures.push_back(Texture::LoadTexture("../assets/models/DamagedHelmet/glTF/" + tex[i].textureImage, samplerConfig));
+	}
+
+	return std::forward_as_tuple(std::move(models), std::move(textures), std::move(gltfMaterials));
+}
+
+
+SceneAssets SceneList::GltfSponza(CameraInitialSate& camera)
+{
+	std::vector<Texture> textures;
+	Assets::Dimensions sceneDimension;
+	// transform glTF model to fit RayTracingInVulkan model
+	const std::string filename = "../assets/models/sponza-optimized/Sponza.gltf";
+	auto [models, rst, tex, gltfMaterials] = Model::LoadGltfScene(filename, sceneDimension);
+
+
+	// Set camera
+	SetCamera(sceneDimension, camera, true, 16.0f / 9.0f);
+
+	// Load textures
+	for (uint16_t i = 0; i < tex.size(); i++)
+	{
+		Vulkan::SamplerConfig samplerConfig;
+		samplerConfig.MagFilter = tex[i].textureSampler.magFilter;
+		samplerConfig.MinFilter = tex[i].textureSampler.minFilter;
+		samplerConfig.AddressModeU = tex[i].textureSampler.addressModeU;
+		samplerConfig.AddressModeV = tex[i].textureSampler.addressModeV;
+		samplerConfig.AddressModeW = tex[i].textureSampler.addressModeW;
+		textures.push_back(Texture::LoadTexture("../assets/models/sponza-optimized/" + tex[i].textureImage, samplerConfig));
 	}
 
 	return std::forward_as_tuple(std::move(models), std::move(textures), std::move(gltfMaterials));

@@ -86,7 +86,8 @@ vec3 EnvironmentColor(vec3 dir)
   env += vec3(3.5) * b2;
 
   // Small bright sun.
-  const vec3 sunDir = normalize(vec3(0.2, 0.9, 0.1));
+  // const vec3 sunDir = normalize(vec3(0.2, 0.9, 0.1));
+  const vec3 sunDir = normalize(vec3(2, 9, 1));
   const float sun = pow(max(dot(dir, sunDir), 0.0), 4000.0);
   env += vec3(25.0) * sun;
 
