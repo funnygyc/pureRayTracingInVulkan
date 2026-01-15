@@ -175,6 +175,14 @@ void RayTracer::Render(VkCommandBuffer commandBuffer, const size_t currentFrame,
 
 		stats.TotalSamples = totalNumberOfSamples_;
 	}
+	// for(int i=0;i<4;++i)
+	// {
+	// 	for(int j=0;j<4;++j)
+	// 	{
+	// 		printf("%f ", modelViewController_.ModelView()[i][j]);
+	// 	}
+	// 	printf("\n");
+	// }
 
 	// userInterface_->Render(commandBuffer, SwapChainFrameBuffer(imageIndex), stats);
 }

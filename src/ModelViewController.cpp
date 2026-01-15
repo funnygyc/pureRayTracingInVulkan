@@ -87,7 +87,8 @@ bool ModelViewController::OnMouseButton(const int button, const int action, cons
 
 bool ModelViewController::UpdateCamera(const double speed, const double timeDelta)
 {
-	const auto d = static_cast<float>(speed * timeDelta);
+	constexpr float kKeyboardMoveScale = 0.2f;
+	const auto d = static_cast<float>(speed * timeDelta) * kKeyboardMoveScale;
 
 	if (cameraMovingLeft_) MoveRight(-d);
 	if (cameraMovingRight_) MoveRight(d);

@@ -356,6 +356,9 @@ SceneAssets SceneList::GltfSponza(CameraInitialSate& camera)
 
 	// Set camera
 	SetCamera(sceneDimension, camera, true, 16.0f / 9.0f);
+	// camera.ModelView = translate(mat4(1.0f), -sceneDimension.Center);
+	const float radius = (sceneDimension.Radius > 0.0f) ? sceneDimension.Radius : 1.0f;
+	camera.ModelView = lookAt(sceneDimension.Center+glm::vec3(radius * 0.5f, 0, 0), sceneDimension.Center+glm::vec3(0, 0, 0), vec3(0, 1, 0));
 
 	// Load textures
 	for (uint16_t i = 0; i < tex.size(); i++)
