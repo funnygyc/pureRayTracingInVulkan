@@ -4,7 +4,7 @@ This Rep clone from https://github.com/GPSnoopy/RayTracingInVulkan. we removed t
 
 Built int the same way as RayTracingInVulkan.
 
-This Rep may support gltf model loading in the future.
+This Rep support gltf model loading now. You can test it in branch gltfTest. (Scene 6/7 are gltf models.)
 
 ## Building
 
